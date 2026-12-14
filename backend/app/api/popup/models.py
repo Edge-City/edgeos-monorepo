@@ -26,6 +26,7 @@ if TYPE_CHECKING:
 class Popups(PopupBase, table=True):
     __table_args__ = (
         UniqueConstraint("tenant_id", "slug", name="uq_popups_tenant_slug"),
+        UniqueConstraint("tenant_id", "id", name="uq_popups_tenant_id_id"),
     )
 
     id: uuid.UUID = Field(

@@ -9,6 +9,7 @@ from pydantic import (
     Field,
     HttpUrl,
     PostgresDsn,
+    SecretStr,
     computed_field,
     model_validator,
 )
@@ -122,6 +123,13 @@ class Settings(BaseSettings):
     @property
     def storage_enabled(self) -> bool:
         return bool(self.STORAGE_ACCESS_KEY and self.STORAGE_SECRET_KEY)
+
+    # Waiver PDFs use the same S3 transport, but never the public uploads bucket.
+    WAIVER_STORAGE_BUCKET: str | None = None
+
+    # Keep retired verification keys here until the records they seal expire.
+    WAIVER_HMAC_ACTIVE_KEY_ID: str | None = None
+    WAIVER_HMAC_KEYS: dict[str, SecretStr] = Field(default_factory=dict)
 
     REDIS_URL: str | None = None
     OUTBOUND_WEBHOOKS_ALLOW_PRIVATE: bool = False

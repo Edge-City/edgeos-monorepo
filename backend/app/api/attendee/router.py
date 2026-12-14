@@ -5,6 +5,8 @@ from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query, status
 from fastapi.responses import Response
+from loguru import logger
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import selectinload
 from sqlmodel import select
 
@@ -39,6 +41,7 @@ from app.api.human.privacy import public_profile_metadata
 from app.api.product.models import Products
 from app.api.shared.enums import UserRole
 from app.api.shared.response import ListModel, PaginationLimit, PaginationSkip, Paging
+from app.api.waiver.schemas import WaiverStatus
 from app.core.dependencies.users import (
     AdminOrApiKey_AttendeesWrite,
     AdminOrApiKeySession_AttendeesWrite,
@@ -58,6 +61,8 @@ router = APIRouter(prefix="/attendees", tags=["attendees"])
 
 class StaffTicketPublic(TicketPublic):
     attendee: TicketAttendeeSnapshot | None = None
+    waiver_status: WaiverStatus | None = None
+    waiver_required: bool | None = None
 
 
 # Pagination type for portal attendees endpoint (max 100 per page)
@@ -939,6 +944,20 @@ async def post_check_in(
 
     # Build scan summary from ticket_events (single aggregation query).
     summary = get_check_in_summary(db, ticket.id)
+    waiver = None
+    if attendee is not None:
+        # The waiver authority query depends on application models, which
+        # import the attendee package during startup.
+        from app.api.waiver.crud import scan_status
+
+        try:
+            waiver = scan_status(db, ticket.tenant_id, popup_id, attendee.id)
+        except SQLAlchemyError as exc:
+            # Waiver information is advisory; preserve the scan already recorded.
+            db.rollback()
+            logger.warning(
+                "Waiver status unavailable at check-in ({})", type(exc).__name__
+            )
 
     return StaffTicketPublic(
         id=ticket.id,
@@ -956,6 +975,8 @@ async def post_check_in(
         total_scans=summary["total_scans"],
         first_scan_at=summary["first_scan_at"],
         last_scan_at=summary["last_scan_at"],
+        waiver_status=waiver.status if waiver else None,
+        waiver_required=waiver.required if waiver else None,
     )
 
 

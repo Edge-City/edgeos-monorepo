@@ -1,8 +1,8 @@
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import TYPE_CHECKING, Optional
 
-from sqlalchemy import CheckConstraint, Index, text
+from sqlalchemy import CheckConstraint, Index, UniqueConstraint, text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlmodel import Column, DateTime, Field, Relationship, func
 
@@ -72,6 +72,9 @@ class Attendees(AttendeeBase, table=True):
     """Attendee model - people attending an event via an application."""
 
     __table_args__ = (
+        UniqueConstraint(
+            "tenant_id", "popup_id", "id", name="uq_attendees_tenant_popup_id"
+        ),
         Index("ix_attendees_popup_id", "popup_id"),
         Index("ix_attendees_human_popup", "human_id", "popup_id"),
         Index("ix_attendees_email", "email"),
@@ -87,6 +90,8 @@ class Attendees(AttendeeBase, table=True):
     managed_by_human_id: uuid.UUID | None = Field(
         default=None, foreign_key="humans.id", index=True, nullable=True
     )
+    # Initial DOB for waiver authority; later profile edits cannot change it.
+    waiver_authority_dob: date | None = None
 
     created_at: datetime = Field(
         default_factory=lambda: datetime.now(UTC),

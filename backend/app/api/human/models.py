@@ -39,6 +39,7 @@ class Humans(HumanBase, table=True):
             unique=True,
         ),
         UniqueConstraint("public_profile_token", name="uq_humans_public_profile_token"),
+        UniqueConstraint("tenant_id", "id", name="uq_humans_tenant_id_id"),
     )
 
     id: uuid.UUID = Field(

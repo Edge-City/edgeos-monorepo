@@ -1,0 +1,69 @@
+{
+  "content": {
+    "title": "Edge City NY Comprehensive Waiver, Release, and Conduct Agreement",
+    "intro": "Welcome to Edge City NY! I, the undersigned, hereby agree to participate in Edge City NY. In consideration for being allowed to participate in this event, I acknowledge and agree to the following:",
+    "clauses": [
+      {
+        "id": "assumption-of-risk",
+        "heading": "1. Assumption of Risk",
+        "body": "I understand that my participation in Edge City NY may involve certain risks, and I willingly assume these risks and any potential hazards associated with the accompanying activities."
+      },
+      {
+        "id": "general-release",
+        "heading": "2. General Release and Waiver of Liability",
+        "body": "I hereby release and forever discharge and hold harmless Edge City Inc, Edge City Ops LLC, Edge Institute Inc and each of their successors, licensees, assignees, designees, employees and affiliates from any and all liability, claims, demands, and causes of action, of whatever kind or nature, either in law or equity, which may hereafter arise from my participation with the events occurring in Hudson and Columbia County, New York, May 14 - June 13, 2027."
+      },
+      {
+        "id": "sauna-cold-plunge",
+        "heading": "3. Sauna and Cold Plunge Waiver and Release of Liability",
+        "body": "In consideration for being allowed to participate in this activity, I hereby release and discharge Edge City Inc, Edge City Ops LLC, its officers, employees, volunteers, and agents (collectively referred to as \"Releasees\") from any and all liability, claims, demands, actions, or rights of action, which are related to, arise out of, or are in any way connected with my participation in the sauna and/or cold plunge activity, including those allegedly attributed to the negligent acts or omissions of the Releasees. I acknowledge that I have been informed of the risks associated with the sauna and/or cold plunge activity, including but not limited to the risk of injury, illness, or other health related issues."
+      },
+      {
+        "id": "intellectual-property",
+        "heading": "4. Intellectual Property",
+        "body": "I acknowledge that any intellectual property, including but not limited to presentations, collateral, discussion, or other creations, developed during the course of Edge City NY remains the property of their respective owners."
+      },
+      {
+        "id": "respectful-conduct",
+        "heading": "5. Respectful Conduct",
+        "body": "I commit to behaving in a respectful and appropriate manner during Edge City NY. I will not engage in any conduct that is disrespectful, abusive, or disruptive to the event or its participants."
+      },
+      {
+        "id": "privacy",
+        "heading": "6. Privacy",
+        "body": "I agree to respect the privacy of other participants and the purpose of the event by refraining from taking photographs or recordings of others without their permission and by seeking consent from participants before posting any images or recordings on social media or other platforms. I will not share or quote anything from official event group chats without the explicit consent of everyone I am quoting and at least one of Janine Leger or Timour Kosters."
+      },
+      {
+        "id": "agreement-voluntary",
+        "heading": "7. Agreement Voluntary",
+        "body": "I understand and acknowledge that I am signing this waiver form voluntarily, and that I have read and understand its contents."
+      },
+      {
+        "id": "governing-law",
+        "heading": "8. Governing Law",
+        "body": "This agreement shall be governed by and construed in accordance with the laws of the State of New York, United States."
+      },
+      {
+        "id": "terms-of-service",
+        "heading": "9. Terms of Service",
+        "body": "I have read and agree to the Edge City Terms of Service, available at edgecity.live/terms, including the Code of Conduct."
+      },
+      {
+        "id": "severability",
+        "heading": "10. Severability",
+        "body": "If any provision of this agreement is held to be invalid or unenforceable, that provision shall be enforced to the maximum extent permitted by law, and the remaining provisions shall continue in full force and effect."
+      }
+    ],
+    "closing": "I have read and understand this comprehensive waiver, release, and conduct agreement, and I sign it freely and voluntarily.",
+    "esign_notice": "By checking this box, you consent to use an electronic signature instead of a handwritten signature on paper under the U.S. ESIGN Act, UETA, and applicable state electronic signature laws. You have the right to request a paper copy of this agreement at any time without fee by emailing info@edgecity.live, and no special hardware or software beyond a standard web browser and PDF reader is required to view or save your executed copy. You may withdraw consent to future electronic signatures in writing without penalty, though withdrawal does not affect the validity of waivers already signed. Please maintain a current email address so we can deliver your signed copy and any required notices.",
+    "guardian_notice": "Parent(s) or Court-Appointed Legal Guardian(s) must sign for any participating minor (under 18 years of age) and agree that both they and each minor listed below are subject to all terms of this agreement.",
+    "photo_prompt": "I hereby consent to being photographed and recorded by Edge City Inc, Edge City Ops LLC, and Edge Institute Inc during my participation. I understand that these images and recordings may be used for promotional and marketing purposes, and I waive any rights to compensation and ownership of these images and recordings.",
+    "required_acknowledgments": [],
+    "pending_counsel_review": true
+  },
+  "settings": {
+    "majority_age": 18,
+    "require_child_signature": true,
+    "photo_consent_enabled": true
+  }
+}

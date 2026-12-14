@@ -12,7 +12,8 @@ CHECK_IN_CONTROLLER is the scanner role and only reaches check-in routes.
 Path and body placeholders are resolved per test: {id} is a random UUID,
 {popup} / {other_tenant_popup} are popups of tenant A / tenant B, {tenant}
 is tenant A, {admin_user} is tenant A's admin, {peer_operator} is a second
-OPERATOR in tenant A and {email} is a fresh address.
+OPERATOR in tenant A, and {email} is a fresh address. {popup_slug} is
+tenant A's popup slug and {waiver_popup} is a fresh popup with waivers disabled.
 """
 
 import uuid
@@ -22,6 +23,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+from app.api.popup.models import Popups
 from app.api.shared.enums import UserRole
 from app.api.user.models import Users
 from tests._role_assertions import (
@@ -57,11 +59,29 @@ def _peer_operator(request: pytest.FixtureRequest) -> uuid.UUID:
     return peer.id
 
 
+@pytest.fixture
+def waiver_popup(request: pytest.FixtureRequest) -> Popups:
+    db = request.getfixturevalue("db")
+    tenant = request.getfixturevalue("tenant_a")
+    popup = Popups(
+        name="Waiver role matrix popup",
+        slug=f"role-matrix-waivers-{uuid.uuid4().hex}",
+        tenant_id=tenant.id,
+        waivers_enabled=False,
+    )
+    db.add(popup)
+    db.commit()
+    db.refresh(popup)
+    return popup
+
+
 _RESOLVERS: dict[str, Callable[[pytest.FixtureRequest], Any]] = {
     "id": lambda request: uuid.uuid4(),
     "email": lambda request: f"role-matrix-{uuid.uuid4().hex[:8]}@test.com",
     "popup": lambda request: request.getfixturevalue("popup_tenant_a").id,
     "other_tenant_popup": lambda request: request.getfixturevalue("popup_tenant_b").id,
+    "popup_slug": lambda request: request.getfixturevalue("popup_tenant_a").slug,
+    "waiver_popup": lambda request: request.getfixturevalue("waiver_popup").id,
     "tenant": lambda request: request.getfixturevalue("tenant_a").id,
     "admin_user": lambda request: request.getfixturevalue("admin_user_tenant_a").id,
     "peer_operator": _peer_operator,
@@ -99,18 +119,26 @@ def _check(
     path: str,
     expected: int | str,
     body: dict | None,
+    *,
+    headers: dict[str, str] | None = None,
 ) -> None:
     placeholders = _Placeholders(request)
     url = "/api/v1" + _fill(path, placeholders)
     json = _fill(body, placeholders)
     token = request.getfixturevalue(TOKENS[role])
     if expected == 403:
-        assert_forbidden(client, method, url, token, json=json)
+        assert_forbidden(client, method, url, token, headers=headers, json=json)
     elif expected == PASSES_GATE:
-        assert_not_forbidden(client, method, url, token, json=json)
+        assert_not_forbidden(client, method, url, token, headers=headers, json=json)
     else:
         assert_authorized(
-            client, method, url, token, json=json, expected_status=expected
+            client,
+            method,
+            url,
+            token,
+            headers=headers,
+            json=json,
+            expected_status=expected,
         )
 
 
@@ -242,6 +270,86 @@ def test_writes_by_role(
     body: dict | None,
 ) -> None:
     _check(client, request, role, method, path, expected, body)
+
+
+# ---------------------------------------------------------------------------
+# Waivers. Admins change collection and manage templates; all backoffice
+# roles can read configuration. Audit and credential side effects are tested
+# in api/test_waiver_boundaries.py.
+# ---------------------------------------------------------------------------
+
+# Both popup writes check the flag before detecting the slug conflict. This
+# exercises the role gate for a real flag change without committing one.
+_WAIVER_FLAG_WRITES = {
+    "superadmin": 409,
+    "admin": 409,
+    "operator": 403,
+    "viewer": 403,
+    "check_in_controller": 403,
+}
+WAIVER_ROUTES = [
+    *(
+        case(
+            role,
+            "POST",
+            "/popups",
+            expected,
+            {"name": "{popup_slug}", "waivers_enabled": True},
+        )
+        for role, expected in _WAIVER_FLAG_WRITES.items()
+    ),
+    *(
+        case(
+            role,
+            "PATCH",
+            "/popups/{waiver_popup}",
+            expected,
+            {"slug": "{popup_slug}", "waivers_enabled": True},
+        )
+        for role, expected in _WAIVER_FLAG_WRITES.items()
+    ),
+    *(
+        case(
+            role,
+            "GET",
+            "/waivers/{popup}/config",
+            403 if role == "check_in_controller" else 200,
+        )
+        for role in TOKENS
+    ),
+    *(
+        case(
+            role,
+            "DELETE",
+            "/waivers/{id}/template",
+            404 if role in ("superadmin", "admin") else 403,
+        )
+        for role in TOKENS
+    ),
+]
+
+
+@pytest.mark.parametrize(MATRIX_ARGS, WAIVER_ROUTES)
+def test_waiver_routes_by_role(
+    client: TestClient,
+    request: pytest.FixtureRequest,
+    role: str,
+    method: str,
+    path: str,
+    expected: int | str,
+    body: dict | None,
+) -> None:
+    tenant = request.getfixturevalue("tenant_a")
+    _check(
+        client,
+        request,
+        role,
+        method,
+        path,
+        expected,
+        body,
+        headers={"X-Tenant-Id": str(tenant.id)},
+    )
 
 
 # ---------------------------------------------------------------------------

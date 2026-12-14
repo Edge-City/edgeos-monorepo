@@ -1,4 +1,5 @@
 import secrets
+from collections.abc import Callable
 from datetime import datetime
 from typing import Any
 
@@ -19,7 +20,13 @@ class PopupsCRUD(BaseCRUD[Popups, PopupCreate, PopupUpdate]):
     def get_by_slug(self, session: Session, slug: str) -> Popups | None:
         return self.get_by_field(session, "slug", slug)
 
-    def create(self, session: Session, obj_in: PopupCreate) -> Popups:
+    def create(
+        self,
+        session: Session,
+        obj_in: PopupCreate,
+        *,
+        before_commit: Callable[[Session, Popups], None] | None = None,
+    ) -> Popups:
         """Create a popup, event settings and sales defaults in one transaction."""
         from app.api.approval_strategy.crud import approval_strategies_crud
         from app.api.approval_strategy.schemas import ApprovalStrategyCreate
@@ -62,6 +69,8 @@ class PopupsCRUD(BaseCRUD[Popups, PopupCreate, PopupUpdate]):
             commit=False,
         )
 
+        if before_commit is not None:
+            before_commit(session, popup)
         session.commit()
         session.refresh(popup)
         return popup

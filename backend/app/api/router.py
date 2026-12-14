@@ -60,6 +60,7 @@ from app.api.check_in import router as check_in_router
 from app.api.group.router import portal_router as group_portal_router
 from app.api.third_party_auth.router import router as third_party_auth_router
 from app.api.third_party_sso.router import router as third_party_sso_router
+from app.api.waiver.router import router as waiver_router
 
 api_router = APIRouter()
 
@@ -152,3 +153,4 @@ api_router.include_router(custom_export.router)
 
 # Ticket events (scan history)
 api_router.include_router(check_in_router.router)
+api_router.include_router(waiver_router)

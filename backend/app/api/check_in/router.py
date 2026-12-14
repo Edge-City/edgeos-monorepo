@@ -7,8 +7,9 @@ per scan event with full history.
 
 import uuid
 from datetime import datetime
+from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import and_, not_, or_
 from sqlalchemy.orm import selectinload
 from sqlmodel import Session, col, func, select
@@ -38,6 +39,7 @@ from app.api.product.models import Products
 from app.api.sales_flow.models import SalesFlows
 from app.api.shared.response import ListModel, PaginationLimit, PaginationSkip, Paging
 from app.api.user.models import Users
+from app.api.waiver.crud import check_in_waiver_statuses
 from app.core.db import engine
 from app.core.dependencies.users import (
     CurrentCheckInOperator,
@@ -52,6 +54,7 @@ from app.core.filters import (
     text_condition_expression,
     uuid_condition_expression,
 )
+from app.core.security import TokenPayload, get_token_payload
 
 router = APIRouter(prefix="/check-ins", tags=["check_in"])
 
@@ -110,10 +113,11 @@ def _build_self_check_in_ticket(
 
 
 @router.get("/my/{popup_slug}/options", response_model=SelfCheckInOptions)
-async def get_my_check_in_options(
+def get_my_check_in_options(
     popup_slug: str,
     db: HumanTenantSession,
     current_human: CurrentHuman,
+    token: Annotated[TokenPayload, Depends(get_token_payload)],
 ) -> SelfCheckInOptions:
     popup = _get_self_check_in_popup(db, popup_slug, current_human.tenant_id)
     statement = (
@@ -146,6 +150,17 @@ async def get_my_check_in_options(
             _build_self_check_in_ticket(ticket, first_check_ins.get(ticket.id))
             for ticket in tickets
         ],
+        waiver_statuses=check_in_waiver_statuses(
+            db,
+            popup,
+            {
+                ticket.attendee_id
+                for ticket in tickets
+                if ticket.attendee_id is not None and ticket.id not in first_check_ins
+            },
+        )
+        if popup.waivers_enabled and "portal:*" in token.scopes
+        else None,
     )
 
 
