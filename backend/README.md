@@ -332,6 +332,109 @@ it stays stable across retries. EdgeOS retries HTTP 429, 5xx, and connection
 failures, but not ambiguous read or write failures. Delivery is best-effort;
 Redis must be available for new live sends so that replays cannot double-post.
 
+### Native waivers
+
+Waivers are off by default. Create and publish an approved waiver before
+setting the popup's `waivers_enabled` flag. Every publication freezes the text
+and signing settings; an unchanged draft does not create a new version. The
+template API can prepare drafts before the popup is enabled.
+
+| Setting | Purpose |
+| --- | --- |
+| `WAIVER_HMAC_ACTIVE_KEY_ID` | Key ID for new publications, executions, voids, and legacy seals. These operations require a valid active key. |
+| `WAIVER_HMAC_KEYS` | Secret JSON object mapping IDs to independently generated, random secrets of at least 32 bytes. Add the new key before changing the active ID. Keep old secrets under their original IDs to verify prior records. |
+| `WAIVER_STORAGE_BUCKET` | Dedicated private S3 bucket, distinct from `STORAGE_BUCKET`. Use the normal `STORAGE_*` credentials, with `s3:GetBucketPolicyStatus`, `s3:GetBucketAcl`, `s3:PutObject`, and `s3:GetObject` access for the archive. Block public access and keep the bucket out of any uploads CDN. |
+
+Signatures are committed before PDF generation or SMTP delivery. An authorized
+download retries PDF generation if no archive exists yet. After a PDF has
+been archived, a missing or mismatched object fails verification instead of
+being overwritten; restore the original object from backup. Keep old HMAC
+keys and PDF backups under the same retention policy as their executions.
+Signed and reminder emails link to the authenticated portal; tenant email
+template overrides are `waiver_signed` and `waiver_reminder`.
+
+Clearance uses authenticated publications, executions and approved imports.
+Missing or invalid evidence keys can show **Needs staff review**, not **Missing**.
+Restore the original key or have an admin review and void the execution with a
+reason. An unverifiable legacy approval can be rejected by an admin with a
+reason. Until resolved, the affected attendee cannot re-sign or get a reminder.
+
+For gathering-wide status filters, each API worker can reuse previously
+verified native evidence. PostgreSQL fingerprints the service seals and
+database-generated write revisions of the execution and every participant.
+Changes to those rows, the verified publications, the re-sign boundary, or the keyring
+prevent reuse. A cold worker verifies the evidence itself; there is no
+tenant-writable clearance table or cache to rebuild after a restore.
+
+Native waivers use one migration and one sealed evidence format. The current
+publication comes from the verified history, not a writable draft pointer.
+If the effective re-sign cutoff cannot be verified, collection, retries,
+handoffs and reminders stop until the relevant key is restored or a newer
+verified re-sign publication supersedes it. Downgrade is for an unused schema
+only; use a forward fix or coordinated restore if waiver records exist.
+
+To install the prototype NY 2027 text as an **unpublished draft pending
+counsel review**, run from `backend/` against the intended database:
+
+```bash
+uv run python -m app.api.waiver.seed_ny_2027 --tenant-id TENANT_UUID --popup-id POPUP_UUID
+```
+
+The command does not enable waivers, publish the draft, or replace an existing
+template. It copies the text from the original prototype, not from a reviewed
+legal agreement.
+
+Only admin and superadmin staff JWTs can enable or disable collection through
+the API. The popup change and actor are audited there. As elsewhere in EdgeOS,
+holders of a tenant read/write database credential are fully trusted. They can
+change settings, reassign attendee links, and read that tenant's evidence
+directly. Seals make direct edits to sealed records detectable. Raw audit rows
+are not proof of who signed, approved, or published anything.
+Existing check-in authorization is unchanged; waiver advice is included only
+for staff JWTs.
+
+Sentry request-body capture is disabled. The app drops waiver request logs
+and traces from Sentry. Waiver error reports retain exception types and source
+locations, not locals, exception text, parameters, attachments, or baggage.
+The backend strips waiver query strings from Uvicorn access logs. Before
+enabling collection in production, verify that CDN, ingress, and reverse-proxy
+logs also omit query strings for `/api/v1/waivers` and its descendants.
+
+#### SmartWaiver archive
+
+Import a Participant CSV and either original PDFs named by waiver ID or a ZIP
+of those PDFs. The CSV limit is 5,000,000 bytes and 20,000 rows. The PDF
+limits are 24 MiB each, 2,000 files, and 256 MiB total. ZIPs also have a 256
+MiB compressed limit and a central directory limit of 2 MiB and 2,000 entries,
+checked before opening the ZIP. Use a single-disk, non-ZIP64 archive with
+stored or deflated files. Entry paths are never extracted. Unsupported entries
+and invalid PDFs are reported by index without returning the original names.
+
+PDF validation on Linux uses pikepdf/QPDF with recovery disabled. The isolated
+child checks unencrypted documents of 1–256 pages with no structural warnings:
+384 MiB address space, 3 CPU seconds, 5 wall seconds, and zero-byte file-size
+and core-dump limits. Split large imports if they exceed the 90-second
+validation budget. Each API process runs at most two validators at a time.
+This is a structural check, not a malware scan or proof that the original
+applies. The private archive keeps the original bytes; staff receive
+attachment-only downloads, never an inline preview.
+
+Each validated link is sealed to the tenant, popup, imported record, CSV
+provenance, object key and SHA-256 digest. Keep old signing keys available for
+archive verification. For an old unsealed link, reimport the same CSV
+provenance with the correct original PDF; the attachment change is audited.
+A sealed link does not accept a replacement. Restore missing sealed bytes from
+the original or a backup.
+
+Confirming or manually matching an attendee records identity only. An admin
+must review whether the original applies to that attendee and gathering, then
+approve coverage separately with `POST /api/v1/waivers/{popup_id}/legacy/{record_id}/coverage`.
+The API verifies the archive seal and bytes and audits the approval. Rejection
+or changing the matched attendee clears coverage. A forced re-sign invalidates
+older approvals, and a document signed before the latest cutoff cannot be
+approved again. Legacy listing audits the actor and result count, not the
+search terms or participant data.
+
 ### Third-party refresh tokens
 
 SSO exchange and third-party OTP authentication issue a short-lived JWT plus a
