@@ -9,6 +9,7 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as WaiverKioskRouteImport } from './routes/waiver-kiosk'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as LayoutRouteImport } from './routes/_layout'
 import { Route as LayoutIndexRouteImport } from './routes/_layout/index'
@@ -22,6 +23,7 @@ import { Route as LayoutCheckInRouteImport } from './routes/_layout/check-in'
 import { Route as LayoutApiKeysRouteImport } from './routes/_layout/api-keys'
 import { Route as LayoutActivityRouteImport } from './routes/_layout/activity'
 import { Route as LayoutAbandonedCartsRouteImport } from './routes/_layout/abandoned-carts'
+import { Route as LayoutWaiversIndexRouteImport } from './routes/_layout/waivers/index'
 import { Route as LayoutTicketingStepsIndexRouteImport } from './routes/_layout/ticketing-steps/index'
 import { Route as LayoutThemeIndexRouteImport } from './routes/_layout/theme/index'
 import { Route as LayoutTasksIndexRouteImport } from './routes/_layout/tasks/index'
@@ -42,6 +44,8 @@ import { Route as LayoutAttendeesIndexRouteImport } from './routes/_layout/atten
 import { Route as LayoutApplicationsIndexRouteImport } from './routes/_layout/applications/index'
 import { Route as LayoutAdminIndexRouteImport } from './routes/_layout/admin/index'
 import { Route as LayoutAccommodationsIndexRouteImport } from './routes/_layout/accommodations/index'
+import { Route as LayoutWaiversTemplateRouteImport } from './routes/_layout/waivers/template'
+import { Route as LayoutWaiversImportedRouteImport } from './routes/_layout/waivers/imported'
 import { Route as LayoutTicketingStepsStepIdRouteImport } from './routes/_layout/ticketing-steps/$stepId'
 import { Route as LayoutSalesFlowsNewRouteImport } from './routes/_layout/sales-flows/new'
 import { Route as LayoutProductsNewRouteImport } from './routes/_layout/products/new'
@@ -90,6 +94,11 @@ import { Route as LayoutEventsTracksTrackIdEditRouteImport } from './routes/_lay
 import { Route as LayoutAccommodationsRoomsIdEditRouteImport } from './routes/_layout/accommodations/rooms/$id.edit'
 import { Route as LayoutAccommodationsPropertiesIdEditRouteImport } from './routes/_layout/accommodations/properties/$id.edit'
 
+const WaiverKioskRoute = WaiverKioskRouteImport.update({
+  id: '/waiver-kiosk',
+  path: '/waiver-kiosk',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const LoginRoute = LoginRouteImport.update({
   id: '/login',
   path: '/login',
@@ -152,6 +161,11 @@ const LayoutActivityRoute = LayoutActivityRouteImport.update({
 const LayoutAbandonedCartsRoute = LayoutAbandonedCartsRouteImport.update({
   id: '/abandoned-carts',
   path: '/abandoned-carts',
+  getParentRoute: () => LayoutRoute,
+} as any)
+const LayoutWaiversIndexRoute = LayoutWaiversIndexRouteImport.update({
+  id: '/waivers/',
+  path: '/waivers/',
   getParentRoute: () => LayoutRoute,
 } as any)
 const LayoutTicketingStepsIndexRoute =
@@ -258,6 +272,16 @@ const LayoutAccommodationsIndexRoute =
     path: '/accommodations/',
     getParentRoute: () => LayoutRoute,
   } as any)
+const LayoutWaiversTemplateRoute = LayoutWaiversTemplateRouteImport.update({
+  id: '/waivers/template',
+  path: '/waivers/template',
+  getParentRoute: () => LayoutRoute,
+} as any)
+const LayoutWaiversImportedRoute = LayoutWaiversImportedRouteImport.update({
+  id: '/waivers/imported',
+  path: '/waivers/imported',
+  getParentRoute: () => LayoutRoute,
+} as any)
 const LayoutTicketingStepsStepIdRoute =
   LayoutTicketingStepsStepIdRouteImport.update({
     id: '/ticketing-steps/$stepId',
@@ -513,6 +537,7 @@ const LayoutAccommodationsPropertiesIdEditRoute =
 export interface FileRoutesByFullPath {
   '/': typeof LayoutIndexRoute
   '/login': typeof LoginRoute
+  '/waiver-kiosk': typeof WaiverKioskRoute
   '/abandoned-carts': typeof LayoutAbandonedCartsRoute
   '/activity': typeof LayoutActivityRoute
   '/api-keys': typeof LayoutApiKeysRoute
@@ -544,6 +569,8 @@ export interface FileRoutesByFullPath {
   '/products/new': typeof LayoutProductsNewRoute
   '/sales-flows/new': typeof LayoutSalesFlowsNewRoute
   '/ticketing-steps/$stepId': typeof LayoutTicketingStepsStepIdRoute
+  '/waivers/imported': typeof LayoutWaiversImportedRoute
+  '/waivers/template': typeof LayoutWaiversTemplateRoute
   '/accommodations/': typeof LayoutAccommodationsIndexRoute
   '/admin/': typeof LayoutAdminIndexRoute
   '/applications/': typeof LayoutApplicationsIndexRoute
@@ -564,6 +591,7 @@ export interface FileRoutesByFullPath {
   '/tasks/': typeof LayoutTasksIndexRoute
   '/theme/': typeof LayoutThemeIndexRoute
   '/ticketing-steps/': typeof LayoutTicketingStepsIndexRoute
+  '/waivers/': typeof LayoutWaiversIndexRoute
   '/accommodations/bookings/$id': typeof LayoutAccommodationsBookingsIdRoute
   '/accommodations/properties/new': typeof LayoutAccommodationsPropertiesNewRoute
   '/accommodations/rooms/new': typeof LayoutAccommodationsRoomsNewRoute
@@ -593,6 +621,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/login': typeof LoginRoute
+  '/waiver-kiosk': typeof WaiverKioskRoute
   '/abandoned-carts': typeof LayoutAbandonedCartsRoute
   '/activity': typeof LayoutActivityRoute
   '/api-keys': typeof LayoutApiKeysRoute
@@ -625,6 +654,8 @@ export interface FileRoutesByTo {
   '/products/new': typeof LayoutProductsNewRoute
   '/sales-flows/new': typeof LayoutSalesFlowsNewRoute
   '/ticketing-steps/$stepId': typeof LayoutTicketingStepsStepIdRoute
+  '/waivers/imported': typeof LayoutWaiversImportedRoute
+  '/waivers/template': typeof LayoutWaiversTemplateRoute
   '/accommodations': typeof LayoutAccommodationsIndexRoute
   '/admin': typeof LayoutAdminIndexRoute
   '/applications': typeof LayoutApplicationsIndexRoute
@@ -645,6 +676,7 @@ export interface FileRoutesByTo {
   '/tasks': typeof LayoutTasksIndexRoute
   '/theme': typeof LayoutThemeIndexRoute
   '/ticketing-steps': typeof LayoutTicketingStepsIndexRoute
+  '/waivers': typeof LayoutWaiversIndexRoute
   '/accommodations/bookings/$id': typeof LayoutAccommodationsBookingsIdRoute
   '/accommodations/properties/new': typeof LayoutAccommodationsPropertiesNewRoute
   '/accommodations/rooms/new': typeof LayoutAccommodationsRoomsNewRoute
@@ -676,6 +708,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_layout': typeof LayoutRouteWithChildren
   '/login': typeof LoginRoute
+  '/waiver-kiosk': typeof WaiverKioskRoute
   '/_layout/abandoned-carts': typeof LayoutAbandonedCartsRoute
   '/_layout/activity': typeof LayoutActivityRoute
   '/_layout/api-keys': typeof LayoutApiKeysRoute
@@ -708,6 +741,8 @@ export interface FileRoutesById {
   '/_layout/products/new': typeof LayoutProductsNewRoute
   '/_layout/sales-flows/new': typeof LayoutSalesFlowsNewRoute
   '/_layout/ticketing-steps/$stepId': typeof LayoutTicketingStepsStepIdRoute
+  '/_layout/waivers/imported': typeof LayoutWaiversImportedRoute
+  '/_layout/waivers/template': typeof LayoutWaiversTemplateRoute
   '/_layout/accommodations/': typeof LayoutAccommodationsIndexRoute
   '/_layout/admin/': typeof LayoutAdminIndexRoute
   '/_layout/applications/': typeof LayoutApplicationsIndexRoute
@@ -728,6 +763,7 @@ export interface FileRoutesById {
   '/_layout/tasks/': typeof LayoutTasksIndexRoute
   '/_layout/theme/': typeof LayoutThemeIndexRoute
   '/_layout/ticketing-steps/': typeof LayoutTicketingStepsIndexRoute
+  '/_layout/waivers/': typeof LayoutWaiversIndexRoute
   '/_layout/accommodations/bookings/$id': typeof LayoutAccommodationsBookingsIdRoute
   '/_layout/accommodations/properties/new': typeof LayoutAccommodationsPropertiesNewRoute
   '/_layout/accommodations/rooms/new': typeof LayoutAccommodationsRoomsNewRoute
@@ -760,6 +796,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/login'
+    | '/waiver-kiosk'
     | '/abandoned-carts'
     | '/activity'
     | '/api-keys'
@@ -791,6 +828,8 @@ export interface FileRouteTypes {
     | '/products/new'
     | '/sales-flows/new'
     | '/ticketing-steps/$stepId'
+    | '/waivers/imported'
+    | '/waivers/template'
     | '/accommodations/'
     | '/admin/'
     | '/applications/'
@@ -811,6 +850,7 @@ export interface FileRouteTypes {
     | '/tasks/'
     | '/theme/'
     | '/ticketing-steps/'
+    | '/waivers/'
     | '/accommodations/bookings/$id'
     | '/accommodations/properties/new'
     | '/accommodations/rooms/new'
@@ -840,6 +880,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/login'
+    | '/waiver-kiosk'
     | '/abandoned-carts'
     | '/activity'
     | '/api-keys'
@@ -872,6 +913,8 @@ export interface FileRouteTypes {
     | '/products/new'
     | '/sales-flows/new'
     | '/ticketing-steps/$stepId'
+    | '/waivers/imported'
+    | '/waivers/template'
     | '/accommodations'
     | '/admin'
     | '/applications'
@@ -892,6 +935,7 @@ export interface FileRouteTypes {
     | '/tasks'
     | '/theme'
     | '/ticketing-steps'
+    | '/waivers'
     | '/accommodations/bookings/$id'
     | '/accommodations/properties/new'
     | '/accommodations/rooms/new'
@@ -922,6 +966,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/_layout'
     | '/login'
+    | '/waiver-kiosk'
     | '/_layout/abandoned-carts'
     | '/_layout/activity'
     | '/_layout/api-keys'
@@ -954,6 +999,8 @@ export interface FileRouteTypes {
     | '/_layout/products/new'
     | '/_layout/sales-flows/new'
     | '/_layout/ticketing-steps/$stepId'
+    | '/_layout/waivers/imported'
+    | '/_layout/waivers/template'
     | '/_layout/accommodations/'
     | '/_layout/admin/'
     | '/_layout/applications/'
@@ -974,6 +1021,7 @@ export interface FileRouteTypes {
     | '/_layout/tasks/'
     | '/_layout/theme/'
     | '/_layout/ticketing-steps/'
+    | '/_layout/waivers/'
     | '/_layout/accommodations/bookings/$id'
     | '/_layout/accommodations/properties/new'
     | '/_layout/accommodations/rooms/new'
@@ -1005,10 +1053,18 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   LayoutRoute: typeof LayoutRouteWithChildren
   LoginRoute: typeof LoginRoute
+  WaiverKioskRoute: typeof WaiverKioskRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/waiver-kiosk': {
+      id: '/waiver-kiosk'
+      path: '/waiver-kiosk'
+      fullPath: '/waiver-kiosk'
+      preLoaderRoute: typeof WaiverKioskRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/login': {
       id: '/login'
       path: '/login'
@@ -1098,6 +1154,13 @@ declare module '@tanstack/react-router' {
       path: '/abandoned-carts'
       fullPath: '/abandoned-carts'
       preLoaderRoute: typeof LayoutAbandonedCartsRouteImport
+      parentRoute: typeof LayoutRoute
+    }
+    '/_layout/waivers/': {
+      id: '/_layout/waivers/'
+      path: '/waivers'
+      fullPath: '/waivers/'
+      preLoaderRoute: typeof LayoutWaiversIndexRouteImport
       parentRoute: typeof LayoutRoute
     }
     '/_layout/ticketing-steps/': {
@@ -1238,6 +1301,20 @@ declare module '@tanstack/react-router' {
       path: '/accommodations'
       fullPath: '/accommodations/'
       preLoaderRoute: typeof LayoutAccommodationsIndexRouteImport
+      parentRoute: typeof LayoutRoute
+    }
+    '/_layout/waivers/template': {
+      id: '/_layout/waivers/template'
+      path: '/waivers/template'
+      fullPath: '/waivers/template'
+      preLoaderRoute: typeof LayoutWaiversTemplateRouteImport
+      parentRoute: typeof LayoutRoute
+    }
+    '/_layout/waivers/imported': {
+      id: '/_layout/waivers/imported'
+      path: '/waivers/imported'
+      fullPath: '/waivers/imported'
+      preLoaderRoute: typeof LayoutWaiversImportedRouteImport
       parentRoute: typeof LayoutRoute
     }
     '/_layout/ticketing-steps/$stepId': {
@@ -1605,6 +1682,8 @@ interface LayoutRouteChildren {
   LayoutProductsNewRoute: typeof LayoutProductsNewRoute
   LayoutSalesFlowsNewRoute: typeof LayoutSalesFlowsNewRoute
   LayoutTicketingStepsStepIdRoute: typeof LayoutTicketingStepsStepIdRoute
+  LayoutWaiversImportedRoute: typeof LayoutWaiversImportedRoute
+  LayoutWaiversTemplateRoute: typeof LayoutWaiversTemplateRoute
   LayoutAccommodationsIndexRoute: typeof LayoutAccommodationsIndexRoute
   LayoutAdminIndexRoute: typeof LayoutAdminIndexRoute
   LayoutApplicationsIndexRoute: typeof LayoutApplicationsIndexRoute
@@ -1625,6 +1704,7 @@ interface LayoutRouteChildren {
   LayoutTasksIndexRoute: typeof LayoutTasksIndexRoute
   LayoutThemeIndexRoute: typeof LayoutThemeIndexRoute
   LayoutTicketingStepsIndexRoute: typeof LayoutTicketingStepsIndexRoute
+  LayoutWaiversIndexRoute: typeof LayoutWaiversIndexRoute
   LayoutAccommodationsBookingsIdRoute: typeof LayoutAccommodationsBookingsIdRoute
   LayoutAccommodationsPropertiesNewRoute: typeof LayoutAccommodationsPropertiesNewRoute
   LayoutAccommodationsRoomsNewRoute: typeof LayoutAccommodationsRoomsNewRoute
@@ -1686,6 +1766,8 @@ const LayoutRouteChildren: LayoutRouteChildren = {
   LayoutProductsNewRoute: LayoutProductsNewRoute,
   LayoutSalesFlowsNewRoute: LayoutSalesFlowsNewRoute,
   LayoutTicketingStepsStepIdRoute: LayoutTicketingStepsStepIdRoute,
+  LayoutWaiversImportedRoute: LayoutWaiversImportedRoute,
+  LayoutWaiversTemplateRoute: LayoutWaiversTemplateRoute,
   LayoutAccommodationsIndexRoute: LayoutAccommodationsIndexRoute,
   LayoutAdminIndexRoute: LayoutAdminIndexRoute,
   LayoutApplicationsIndexRoute: LayoutApplicationsIndexRoute,
@@ -1706,6 +1788,7 @@ const LayoutRouteChildren: LayoutRouteChildren = {
   LayoutTasksIndexRoute: LayoutTasksIndexRoute,
   LayoutThemeIndexRoute: LayoutThemeIndexRoute,
   LayoutTicketingStepsIndexRoute: LayoutTicketingStepsIndexRoute,
+  LayoutWaiversIndexRoute: LayoutWaiversIndexRoute,
   LayoutAccommodationsBookingsIdRoute: LayoutAccommodationsBookingsIdRoute,
   LayoutAccommodationsPropertiesNewRoute:
     LayoutAccommodationsPropertiesNewRoute,
@@ -1743,6 +1826,7 @@ const LayoutRouteWithChildren =
 const rootRouteChildren: RootRouteChildren = {
   LayoutRoute: LayoutRouteWithChildren,
   LoginRoute: LoginRoute,
+  WaiverKioskRoute: WaiverKioskRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -17,6 +17,7 @@ import {
   CalendarX,
   Coins,
   DollarSign,
+  FileSignature,
   FileText,
   Globe,
   Image,
@@ -333,6 +334,7 @@ export function PopupForm({
       events_enabled: defaultValues?.events_enabled ?? true,
       edit_passes_enabled: defaultValues?.edit_passes_enabled ?? false,
       self_check_in_enabled: defaultValues?.self_check_in_enabled ?? false,
+      waivers_enabled: defaultValues?.waivers_enabled ?? false,
       show_attendee_directory: defaultValues?.show_attendee_directory ?? false,
       directory_fields: (defaultValues?.directory_fields ??
         []) as DirectoryFieldConfig[],
@@ -404,6 +406,7 @@ export function PopupForm({
         events_enabled: value.events_enabled,
         edit_passes_enabled: value.edit_passes_enabled,
         self_check_in_enabled: value.self_check_in_enabled,
+        waivers_enabled: value.waivers_enabled,
         badges_enabled: value.badges_enabled,
         show_attendee_directory:
           (isEdit ? takesApplications : value.sale_type === "application") &&
@@ -1136,6 +1139,30 @@ export function PopupForm({
                   >
                     <Switch
                       id="self_check_in_enabled"
+                      checked={field.state.value}
+                      onCheckedChange={(checked) => field.handleChange(checked)}
+                      disabled={readOnly}
+                    />
+                  </InlineRow>
+                )}
+              </form.Field>
+            </InlineSection>
+
+            <Separator />
+
+            {/* Waivers feature flag */}
+            <InlineSection title="Waivers">
+              <form.Field name="waivers_enabled">
+                {(field) => (
+                  <InlineRow
+                    icon={
+                      <FileSignature className="h-4 w-4 text-muted-foreground" />
+                    }
+                    label="Collect waivers"
+                    description="Ask attendees to sign a waiver before they arrive. Edit the text under Waivers."
+                  >
+                    <Switch
+                      id="waivers_enabled"
                       checked={field.state.value}
                       onCheckedChange={(checked) => field.handleChange(checked)}
                       disabled={readOnly}
