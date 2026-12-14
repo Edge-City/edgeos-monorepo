@@ -2804,7 +2804,7 @@ export type EmailTemplatePublic = {
     updated_at?: (string | null);
 };
 
-export type EmailTemplateType = 'login_code_user' | 'login_code_human' | 'application_received' | 'application_accepted' | 'application_rejected' | 'application_accepted_with_discount' | 'application_accepted_with_incentive' | 'application_accepted_scholarship_rejected' | 'payment_confirmed' | 'abandoned_cart' | 'purchase_reminder' | 'abandoned_application' | 'edit_passes_confirmed' | 'event_invitation' | 'event_host_message' | 'event_updated' | 'event_cancelled' | 'event_rsvp_cancelled' | 'event_approval_approved' | 'event_approval_rejected' | 'check_in_pass';
+export type EmailTemplateType = 'login_code_user' | 'login_code_human' | 'application_received' | 'application_accepted' | 'application_rejected' | 'application_accepted_with_discount' | 'application_accepted_with_incentive' | 'application_accepted_scholarship_rejected' | 'payment_confirmed' | 'abandoned_cart' | 'purchase_reminder' | 'abandoned_application' | 'edit_passes_confirmed' | 'event_invitation' | 'event_host_message' | 'event_updated' | 'event_cancelled' | 'event_rsvp_cancelled' | 'event_approval_approved' | 'event_approval_rejected' | 'check_in_pass' | 'waiver_signed' | 'waiver_reminder';
 
 export type EmailTemplateUpdate = {
     subject?: (string | null);
@@ -4424,6 +4424,48 @@ export type KeyMetrics = {
     conversion_rate?: string;
 };
 
+export type KioskDoorLookup = {
+    code?: (string | null);
+    attendee_id?: (string | null);
+};
+
+export type KioskHandoff = {
+    version: WaiverVersionPublic;
+    attendee: WaiverDoorStatus;
+};
+
+export type KioskHandoffRequest = {
+    attendee_id: string;
+    version_id: string;
+    content_sha256: string;
+};
+
+export type KioskHandoffToken = {
+    grant: string;
+    expires_at: string;
+};
+
+export type KioskPIN = {
+    pin: string;
+};
+
+export type KioskSearch = {
+    search: string;
+    limit?: number;
+};
+
+export type KioskSessionToken = {
+    unlocked_until: string;
+    version: WaiverVersionPublic;
+    token: string;
+    expires_at: string;
+};
+
+export type KioskUnlock = {
+    unlocked_until: string;
+    version: WaiverVersionPublic;
+};
+
 /**
  * Per-tenant landing mode for custom domains.
  *
@@ -4432,6 +4474,106 @@ export type KeyMetrics = {
  * Extensible for future modes (e.g. splash, events) without schema changes.
  */
 export type LandingMode = 'portal' | 'checkout';
+
+export type LegacyApproval = {
+    expected_attendee_id: string;
+    expected_archive_sha256: string;
+    expected_cutoff_version_id: (string | null);
+};
+
+export type LegacyAttendeeResult = {
+    attendee_id: string;
+    name: string;
+};
+
+export type LegacyAttendeeSearch = {
+    search: string;
+    limit?: number;
+};
+
+export type LegacyCandidate = {
+    attendee_id: string;
+    score: number;
+    matched_on: Array<('name' | 'email' | 'date_of_birth')>;
+    attendee_name: string;
+};
+
+export type LegacyImportReport = {
+    imported: number;
+    duplicates: number;
+    invalid: number;
+    pdfs_linked: number;
+    rows: Array<LegacyRowResult>;
+    pdf_issues: Array<LegacyPDFIssue>;
+};
+
+export type LegacyManualMatch = {
+    expected_attendee_id: (string | null);
+    expected_approval_revision: string;
+    attendee_id: string;
+};
+
+export type LegacyMatch = {
+    attendee_id: string;
+};
+
+export type LegacyParticipant = {
+    first_name: string;
+    middle_name?: (string | null);
+    last_name: string;
+    date_of_birth: string;
+    signed_at: string;
+    photo_consent?: (boolean | null);
+    guardian_name?: (string | null);
+    email?: (string | null);
+    event_name?: (string | null);
+    template_name?: (string | null);
+    source_status?: (string | null);
+};
+
+export type LegacyPDFIssue = {
+    file: number;
+    issue: 'invalid_filename' | 'no_participant_row' | 'duplicate_pdf' | 'invalid_pdf' | 'invalid_archive_entry' | 'pdf_conflict';
+};
+
+export type issue = 'invalid_filename' | 'no_participant_row' | 'duplicate_pdf' | 'invalid_pdf' | 'invalid_archive_entry' | 'pdf_conflict';
+
+export type LegacyRecords = {
+    results: Array<LegacyWaiverPublic>;
+    total: number;
+};
+
+export type LegacyReject = {
+    expected_attendee_id: (string | null);
+    expected_approval_revision: string;
+    reason?: (string | null);
+};
+
+export type LegacyRowResult = {
+    row: number;
+    outcome: 'imported' | 'duplicate' | 'invalid';
+    issue?: (string | null);
+};
+
+export type outcome = 'imported' | 'duplicate' | 'invalid';
+
+export type LegacyWaiverPublic = {
+    id: string;
+    approval_revision: string;
+    source_waiver_id: string;
+    participant: (LegacyParticipant | null);
+    status: 'unmatched' | 'proposed' | 'legacy' | 'rejected';
+    proposals: Array<LegacyCandidate>;
+    matched_attendee_id: (string | null);
+    matched_attendee_name: (string | null);
+    matched_at: (string | null);
+    coverage_verified_at: (string | null);
+    coverage_unverifiable: boolean;
+    original_pdf_sha256: (string | null);
+    current_cutoff_version_id: (string | null);
+};
+
+export type status2 = 'unmatched' | 'proposed' | 'legacy' | 'rejected';
 
 export type ListModel = {
     results: Array<unknown>;
@@ -5364,6 +5506,7 @@ export type PopupAdmin = {
     application_layout?: ApplicationLayout;
     events_enabled?: boolean;
     self_check_in_enabled?: boolean;
+    waivers_enabled?: boolean;
     checkin_pass_lead_days?: (number | null);
     accommodation_min_stay?: number;
     show_attendee_directory?: boolean;
@@ -5421,6 +5564,7 @@ export type PopupCheckInPublic = {
     end_date?: (string | null);
     image_url?: (string | null);
     self_check_in_enabled?: boolean;
+    waivers_enabled?: boolean;
 };
 
 export type PopupCreate = {
@@ -5478,6 +5622,7 @@ export type PopupCreate = {
     application_layout?: ApplicationLayout;
     events_enabled?: boolean;
     self_check_in_enabled?: boolean;
+    waivers_enabled?: boolean;
     show_attendee_directory?: boolean;
     badges_enabled?: boolean;
     edit_passes_enabled?: boolean;
@@ -5568,6 +5713,7 @@ export type PopupPublic = {
     contribution_description?: (string | null);
     application_layout?: ApplicationLayout;
     events_enabled?: boolean;
+    waivers_enabled?: boolean;
     accommodation_min_stay?: number;
     show_attendee_directory?: boolean;
     directory_fields?: Array<{
@@ -5680,6 +5826,7 @@ export type PopupUpdate = {
     application_layout?: (ApplicationLayout | null);
     events_enabled?: (boolean | null);
     self_check_in_enabled?: (boolean | null);
+    waivers_enabled?: (boolean | null);
     show_attendee_directory?: (boolean | null);
     directory_fields?: (Array<{
     [key: string]: unknown;
@@ -6675,6 +6822,7 @@ export type SelectedSalesFlow = {
 export type SelfCheckInOptions = {
     popup: SelfCheckInPopup;
     tickets: Array<SelfCheckInTicket>;
+    waiver_statuses?: (Array<WaiverStatus> | null);
 };
 
 export type SelfCheckInPopup = {
@@ -6773,6 +6921,8 @@ export type StaffTicketPublic = {
     total_scans?: number;
     first_scan_at?: (string | null);
     last_scan_at?: (string | null);
+    waiver_status?: (WaiverStatus | null);
+    waiver_required?: (boolean | null);
 };
 
 export type TagsMatch = 'any' | 'all';
@@ -7608,6 +7758,301 @@ export type VenueWeeklyHoursUpdate = {
 export type VoidCheckInRequest = {
     profile_id: string;
     occurrence_start?: (string | null);
+    reason: string;
+};
+
+export type WaiverAcknowledgment = {
+    id: string;
+    text: string;
+};
+
+export type WaiverClause = {
+    id: string;
+    heading: string;
+    body: string;
+};
+
+export type WaiverContent = {
+    title: string;
+    intro: string;
+    clauses: Array<WaiverClause>;
+    closing: string;
+    esign_notice: string;
+    guardian_notice: string;
+    photo_prompt?: (string | null);
+    required_acknowledgments?: Array<WaiverAcknowledgment>;
+    pending_counsel_review?: boolean;
+};
+
+export type WaiverDoorStatus = {
+    attendee_id: string;
+    status: WaiverStatus;
+    required: boolean;
+    name: string;
+    category: (string | null);
+    is_minor: (boolean | null);
+    staff_review_required: boolean;
+};
+
+export type WaiverEvidenceState = 'valid' | 'voided' | 'unverifiable' | 'superseded';
+
+export type WaiverInPersonAttendee = {
+    name: string;
+    reason: WaiverInPersonReason;
+};
+
+export type WaiverInPersonReason = 'linked_minor' | 'unknown_basis' | 'staff_review';
+
+export type WaiverKioskAttendee = {
+    attendee_id: string;
+    name: string;
+    category: (string | null);
+    status: WaiverStatus;
+    staff_review_required: boolean;
+};
+
+export type WaiverKioskReceipt = {
+    id: string;
+    status: WaiverStatus;
+};
+
+export type WaiverMark = {
+    kind: WaiverSignatureKind;
+    data: string;
+};
+
+export type WaiverOutdatedReason = 'requires_resign';
+
+export type WaiverParticipantDetail = {
+    attendee_id: string;
+    role: WaiverParticipantRole;
+    legal_name: string;
+    date_of_birth: string;
+    age_at_signing: number;
+    photo_consent: (boolean | null);
+    child_signature_kind: (WaiverSignatureKind | null);
+    child_signature_sha256: (string | null);
+};
+
+export type WaiverParticipantInput = {
+    attendee_id: string;
+    legal_name: string;
+    photo_consent?: (boolean | null);
+    child_signature?: (WaiverMark | null);
+    date_of_birth: string;
+};
+
+export type WaiverParticipantRole = 'self' | 'minor';
+
+export type WaiverPopupConfig = {
+    waivers_enabled: boolean;
+    published_version: (WaiverVersionSummary | null);
+};
+
+export type WaiverPortalAttendee = {
+    attendee_id: string;
+    status: WaiverStatus;
+    required: boolean;
+    name: string;
+    role: WaiverParticipantRole;
+    dob_known?: boolean;
+    outdated_reason?: (WaiverOutdatedReason | null);
+};
+
+export type WaiverPortalParticipantInput = {
+    attendee_id: string;
+    legal_name: string;
+    photo_consent?: (boolean | null);
+    child_signature?: (WaiverMark | null);
+    date_of_birth?: (string | null);
+};
+
+export type WaiverPortalSign = {
+    version_id: string;
+    content_sha256: string;
+    signer_legal_name: string;
+    guardian_name?: (string | null);
+    guardian_phone?: (string | null);
+    guardian_attestation?: boolean;
+    esign_consent: boolean;
+    signature: WaiverMark;
+    acknowledgments?: {
+        [key: string]: unknown;
+    };
+    participants: Array<WaiverPortalParticipantInput>;
+};
+
+export type WaiverPortalStatus = {
+    version: (WaiverVersionPublic | null);
+    attendees: Array<WaiverPortalAttendee>;
+    in_person_attendees?: Array<WaiverInPersonAttendee>;
+};
+
+export type WaiverPublish = {
+    expected_draft_sha256: string;
+    requires_resign?: boolean;
+};
+
+export type WaiverReminderOutcome = {
+    attendee_id: string;
+    result: WaiverReminderResult;
+    last_reminded_at: (string | null);
+};
+
+export type WaiverReminderResult = 'sent' | 'not_required' | 'recently_sent' | 'no_email' | 'not_sent';
+
+export type WaiverRoster = {
+    results: Array<WaiverRosterEntry>;
+    total: number;
+};
+
+export type WaiverRosterEntry = {
+    attendee_id: string;
+    status: WaiverStatus;
+    required: boolean;
+    name: string;
+    category: (string | null);
+    is_minor: (boolean | null);
+    email: (string | null);
+    last_reminded_at: (string | null);
+};
+
+export type WaiverRosterExport = {
+    search?: (string | null);
+    status?: (WaiverStatus | null);
+    required?: (boolean | null);
+    category?: (string | null);
+    is_minor?: (boolean | null);
+    limit?: number;
+    offset?: number;
+};
+
+export type WaiverRosterSearch = {
+    search?: (string | null);
+    status?: (WaiverStatus | null);
+    required?: (boolean | null);
+    category?: (string | null);
+    is_minor?: (boolean | null);
+    limit?: number;
+    offset?: number;
+};
+
+export type WaiverSettings = {
+    majority_age?: number;
+    require_child_signature?: boolean;
+    photo_consent_enabled?: boolean;
+};
+
+export type WaiverSign = {
+    version_id: string;
+    content_sha256: string;
+    signer_legal_name: string;
+    guardian_name?: (string | null);
+    guardian_phone?: (string | null);
+    guardian_attestation?: boolean;
+    esign_consent: boolean;
+    signature: WaiverMark;
+    acknowledgments?: {
+        [key: string]: unknown;
+    };
+    participants: Array<WaiverParticipantInput>;
+};
+
+export type WaiverSignatureDetail = {
+    id: string;
+    popup_id: string;
+    version_id: string;
+    created_at: string;
+    evidence_state: WaiverEvidenceState;
+    voided_at: (string | null);
+    pdf_ready: boolean;
+    source: WaiverSource;
+    signer_human_id: (string | null);
+    signer_user_id: (string | null);
+    signer_legal_name: string;
+    signer_email: (string | null);
+    guardian_name: (string | null);
+    guardian_phone: (string | null);
+    guardian_attestation: boolean;
+    esign_consent_at: string;
+    acknowledgments: {
+        [key: string]: (boolean);
+    };
+    content_sha256: string;
+    signature_kind: WaiverSignatureKind;
+    signature_sha256: string;
+    record_digest: string;
+    record_hmac: string;
+    hmac_key_id: string;
+    pdf_sha256: (string | null);
+    void_reason: (string | null);
+    participants: Array<WaiverParticipantDetail>;
+};
+
+export type WaiverSignatureKind = 'typed' | 'drawn';
+
+export type WaiverSignatureSummary = {
+    id: string;
+    popup_id: string;
+    version_id: string;
+    created_at: string;
+    evidence_state: WaiverEvidenceState;
+    voided_at: (string | null);
+    pdf_ready: boolean;
+};
+
+export type WaiverSource = 'portal' | 'kiosk' | 'staff_assisted' | 'import';
+
+export type WaiverStatus = 'signed' | 'legacy' | 'unverifiable' | 'outdated' | 'missing';
+
+export type WaiverTemplatePublic = {
+    id: string;
+    popup_id: string;
+    title: string;
+    draft_content: WaiverContent;
+    draft_sha256: string;
+    current_published_version_id: (string | null);
+    majority_age: number;
+    require_child_signature: boolean;
+    photo_consent_enabled: boolean;
+};
+
+export type WaiverTemplateWrite = {
+    content: WaiverContent;
+    settings?: WaiverSettings;
+};
+
+export type WaiverVersionContent = {
+    title: string;
+    intro: string;
+    clauses: Array<WaiverClause>;
+    closing: string;
+    esign_notice: string;
+    guardian_notice: string;
+    photo_prompt?: (string | null);
+    required_acknowledgments?: Array<WaiverAcknowledgment>;
+    pending_counsel_review?: boolean;
+    settings: WaiverSettings;
+};
+
+export type WaiverVersionPublic = {
+    id: string;
+    version_number: number;
+    content_sha256: string;
+    published_at: string;
+    requires_resign: boolean;
+    content: WaiverVersionContent;
+};
+
+export type WaiverVersionSummary = {
+    id: string;
+    version_number: number;
+    content_sha256: string;
+    published_at: string;
+    requires_resign: boolean;
+};
+
+export type WaiverVoid = {
     reason: string;
 };
 
@@ -11767,3 +12212,282 @@ export type VenuePropertyTypesDeletePropertyTypeData = {
 export type VenuePropertyTypesDeletePropertyTypeResponse = (void);
 
 export type VenuePropertyTypesListPropertyTypesPortalResponse = (Array<VenuePropertyTypePublic>);
+
+export type WaiversListMyWaiverSignaturesData = {
+    limit?: number;
+    offset?: number;
+    popupId?: (string | null);
+};
+
+export type WaiversListMyWaiverSignaturesResponse = (Array<WaiverSignatureSummary>);
+
+export type WaiversDownloadMyWaiverPdfData = {
+    signatureId: string;
+};
+
+export type WaiversDownloadMyWaiverPdfResponse = ((Blob | File));
+
+export type WaiversGetMyWaiverStatusData = {
+    popupSlug: string;
+};
+
+export type WaiversGetMyWaiverStatusResponse = (WaiverPortalStatus);
+
+export type WaiversSignMyWaiverData = {
+    popupSlug: string;
+    requestBody: WaiverPortalSign;
+};
+
+export type WaiversSignMyWaiverResponse = (WaiverSignatureSummary);
+
+export type WaiversCreateWaiverKioskSessionData = {
+    popupId: string;
+    requestBody: KioskPIN;
+    xTenantId?: (string | null);
+};
+
+export type WaiversCreateWaiverKioskSessionResponse = (KioskSessionToken);
+
+export type WaiversUnlockWaiverKioskData = {
+    popupId: string;
+    requestBody: KioskPIN;
+};
+
+export type WaiversUnlockWaiverKioskResponse = (KioskUnlock);
+
+export type WaiversRevokeWaiverKioskData = {
+    popupId: string;
+};
+
+export type WaiversRevokeWaiverKioskResponse = (void);
+
+export type WaiversFindWaiverKioskAttendeesData = {
+    popupId: string;
+    requestBody: KioskSearch;
+};
+
+export type WaiversFindWaiverKioskAttendeesResponse = (Array<WaiverKioskAttendee>);
+
+export type WaiversLookupWaiverKioskDoorData = {
+    popupId: string;
+    requestBody: KioskDoorLookup;
+};
+
+export type WaiversLookupWaiverKioskDoorResponse = (WaiverDoorStatus);
+
+export type WaiversCreateWaiverKioskHandoffData = {
+    popupId: string;
+    requestBody: KioskHandoffRequest;
+};
+
+export type WaiversCreateWaiverKioskHandoffResponse = (KioskHandoffToken);
+
+export type WaiversGetWaiverKioskHandoffData = {
+    popupId: string;
+};
+
+export type WaiversGetWaiverKioskHandoffResponse = (KioskHandoff);
+
+export type WaiversCancelWaiverKioskHandoffData = {
+    popupId: string;
+};
+
+export type WaiversCancelWaiverKioskHandoffResponse = (void);
+
+export type WaiversSignWaiverKioskHandoffData = {
+    attendeeId: string;
+    popupId: string;
+    requestBody: WaiverSign;
+};
+
+export type WaiversSignWaiverKioskHandoffResponse = (WaiverKioskReceipt);
+
+export type WaiversCreateWaiverTemplateData = {
+    popupId: string;
+    requestBody: WaiverTemplateWrite;
+    xTenantId?: (string | null);
+};
+
+export type WaiversCreateWaiverTemplateResponse = (WaiverTemplatePublic);
+
+export type WaiversReadWaiverTemplateData = {
+    popupId: string;
+    xTenantId?: (string | null);
+};
+
+export type WaiversReadWaiverTemplateResponse = (WaiverTemplatePublic);
+
+export type WaiversUpdateWaiverTemplateData = {
+    popupId: string;
+    requestBody: WaiverTemplateWrite;
+    xTenantId?: (string | null);
+};
+
+export type WaiversUpdateWaiverTemplateResponse = (WaiverTemplatePublic);
+
+export type WaiversDeleteWaiverTemplateData = {
+    popupId: string;
+    xTenantId?: (string | null);
+};
+
+export type WaiversDeleteWaiverTemplateResponse = (void);
+
+export type WaiversPublishWaiverVersionData = {
+    popupId: string;
+    requestBody: WaiverPublish;
+    xTenantId?: (string | null);
+};
+
+export type WaiversPublishWaiverVersionResponse = (WaiverVersionPublic);
+
+export type WaiversListWaiverVersionsData = {
+    limit?: number;
+    offset?: number;
+    popupId: string;
+    xTenantId?: (string | null);
+};
+
+export type WaiversListWaiverVersionsResponse = (Array<WaiverVersionPublic>);
+
+export type WaiversGetWaiverConfigData = {
+    popupId: string;
+    xTenantId?: (string | null);
+};
+
+export type WaiversGetWaiverConfigResponse = (WaiverPopupConfig);
+
+export type WaiversSearchWaiverRosterData = {
+    popupId: string;
+    requestBody: WaiverRosterSearch;
+    xTenantId?: (string | null);
+};
+
+export type WaiversSearchWaiverRosterResponse = (WaiverRoster);
+
+export type WaiversExportWaiverRosterData = {
+    popupId: string;
+    requestBody: WaiverRosterExport;
+    xTenantId?: (string | null);
+};
+
+export type WaiversExportWaiverRosterResponse = (string);
+
+export type WaiversListAttendeeWaiverSignaturesData = {
+    attendeeId: string;
+    limit?: number;
+    offset?: number;
+    popupId: string;
+    xTenantId?: (string | null);
+};
+
+export type WaiversListAttendeeWaiverSignaturesResponse = (Array<WaiverSignatureSummary>);
+
+export type WaiversGetWaiverSignatureData = {
+    popupId: string;
+    signatureId: string;
+    xTenantId?: (string | null);
+};
+
+export type WaiversGetWaiverSignatureResponse = (WaiverSignatureDetail);
+
+export type WaiversDownloadWaiverPdfData = {
+    popupId: string;
+    signatureId: string;
+    xTenantId?: (string | null);
+};
+
+export type WaiversDownloadWaiverPdfResponse = ((Blob | File));
+
+export type WaiversVoidWaiverSignatureData = {
+    popupId: string;
+    requestBody: WaiverVoid;
+    signatureId: string;
+    xTenantId?: (string | null);
+};
+
+export type WaiversVoidWaiverSignatureResponse = (WaiverSignatureSummary);
+
+export type WaiversRemindWaiverAttendeeData = {
+    attendeeId: string;
+    popupId: string;
+    xTenantId?: (string | null);
+};
+
+export type WaiversRemindWaiverAttendeeResponse = (WaiverReminderOutcome);
+
+export type WaiversImportLegacyWaiversData = {
+    formData: {
+        participant_csv: (Blob | File);
+        pdfs?: Array<((Blob | File))>;
+        pdf_zip?: (Blob | File);
+    };
+    popupId: string;
+    xTenantId?: (string | null);
+};
+
+export type WaiversImportLegacyWaiversResponse = (LegacyImportReport);
+
+export type WaiversGetLegacyWaiversData = {
+    attendeeId?: (string | null);
+    hasPdf?: (boolean | null);
+    limit?: number;
+    offset?: number;
+    popupId: string;
+    sourceWaiverId?: (string | null);
+    status?: ('unmatched' | 'proposed' | 'legacy' | 'rejected' | null);
+    xTenantId?: (string | null);
+};
+
+export type WaiversGetLegacyWaiversResponse = (LegacyRecords);
+
+export type WaiversSearchLegacyAttendeesData = {
+    popupId: string;
+    requestBody: LegacyAttendeeSearch;
+    xTenantId?: (string | null);
+};
+
+export type WaiversSearchLegacyAttendeesResponse = (Array<LegacyAttendeeResult>);
+
+export type WaiversConfirmLegacyWaiverData = {
+    popupId: string;
+    recordId: string;
+    requestBody: LegacyMatch;
+    xTenantId?: (string | null);
+};
+
+export type WaiversConfirmLegacyWaiverResponse = (LegacyWaiverPublic);
+
+export type WaiversRejectLegacyWaiverData = {
+    popupId: string;
+    recordId: string;
+    requestBody: LegacyReject;
+    xTenantId?: (string | null);
+};
+
+export type WaiversRejectLegacyWaiverResponse = (LegacyWaiverPublic);
+
+export type WaiversMatchLegacyWaiverData = {
+    popupId: string;
+    recordId: string;
+    requestBody: LegacyManualMatch;
+    xTenantId?: (string | null);
+};
+
+export type WaiversMatchLegacyWaiverResponse = (LegacyWaiverPublic);
+
+export type WaiversVerifyLegacyWaiverCoverageData = {
+    popupId: string;
+    recordId: string;
+    requestBody: LegacyApproval;
+    xTenantId?: (string | null);
+};
+
+export type WaiversVerifyLegacyWaiverCoverageResponse = (LegacyWaiverPublic);
+
+export type WaiversDownloadLegacyWaiverPdfData = {
+    popupId: string;
+    recordId: string;
+    xTenantId?: (string | null);
+};
+
+export type WaiversDownloadLegacyWaiverPdfResponse = ((Blob | File));
