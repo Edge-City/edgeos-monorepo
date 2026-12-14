@@ -10,6 +10,7 @@ import {
   SidebarInset,
   SidebarTrigger,
 } from "@/components/Sidebar/SidebarComponents"
+import WaiverReminder from "@/components/waivers/WaiverReminder"
 import { cn } from "@/lib/utils"
 import Providers from "../../components/Providers"
 
@@ -47,6 +48,7 @@ export default function PortalShell({
         <SidebarInset className="portal-chrome max-h-svh overflow-hidden bg-muted/30 text-foreground">
           {!isProfilePage && !isCheckoutPage && <HeaderBar />}
           {!isProfilePage && !isCheckoutPage && <ProfileCompletionReminder />}
+          {!isProfilePage && !isCheckoutPage && <WaiverReminder />}
           {isCheckoutPage && <CheckoutSidebarBar />}
           {/* `id` lets pages target this exact element for scroll-position
               save/restore. `document.querySelector("main")` would resolve to

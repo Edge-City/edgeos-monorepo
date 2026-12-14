@@ -17,6 +17,10 @@ export const queryKeys = {
   purchases: {
     byPopup: (popupId: string) => ["purchases", popupId] as const,
   },
+  selfCheckIn: {
+    options: (popupSlug: string) =>
+      ["self-check-in-options", popupSlug] as const,
+  },
   cart: {
     byPopup: (popupId: string, salesFlowId?: string | null) =>
       ["cart", popupId, salesFlowId ?? null] as const,

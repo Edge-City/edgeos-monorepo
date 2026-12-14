@@ -16,6 +16,10 @@ vi.mock("@/components/profile/ProfileCompletionReminder", () => ({
   default: () => <div data-testid="profile-completion-reminder" />,
 }))
 
+vi.mock("@/components/waivers/WaiverReminder", () => ({
+  default: () => null,
+}))
+
 vi.mock("@/components/Providers", () => ({
   default: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }))
