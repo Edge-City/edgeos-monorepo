@@ -70,6 +70,19 @@
     "withdrawn": "Resume Application",
     "buy_tickets": "Buy Tickets"
   },
+  "consent": {
+    "title": "[PLACEHOLDER – pending timour] Welcome to Edge City",
+    "description": "[PLACEHOLDER – pending timour] Please review and accept the terms to continue.",
+    "terms_label": "[PLACEHOLDER – pending timour] Accept the Edge City terms",
+    "terms_link": "[PLACEHOLDER – pending timour] Read the terms (opens in a new tab)",
+    "updates_label": "[PLACEHOLDER – pending timour] Send me Edge City updates by email",
+    "updates_hint": "[PLACEHOLDER – pending timour] Optional. You can change your mind later.",
+    "continue": "[PLACEHOLDER – pending timour] Continue",
+    "saving": "[PLACEHOLDER – pending timour] Saving…",
+    "sign_out": "[PLACEHOLDER – pending timour] Sign out",
+    "error_stale": "[PLACEHOLDER – pending timour] The terms were updated while this page was open. Please review and accept them again.",
+    "error_generic": "[PLACEHOLDER – pending timour] Something went wrong saving your choice. Please try again."
+  },
   "portal": {
     "complete_profile_title": "Complete your profile",
     "complete_profile_reminder": "Add your first and last name to fill in the basics.",

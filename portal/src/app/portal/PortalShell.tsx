@@ -4,6 +4,7 @@ import { hasVisibleSurfaceBackground } from "@edgeos/shared-theme"
 import { usePathname } from "next/navigation"
 import type * as React from "react"
 import Authentication from "@/components/Authentication"
+import ConsentGate from "@/components/consent/ConsentGate"
 import { PortalFooter } from "@/components/PortalFooter"
 import ProfileCompletionReminder from "@/components/profile/ProfileCompletionReminder"
 import HeaderBar from "@/components/Sidebar/HeaderBar"
@@ -157,6 +158,7 @@ export default function PortalShell({
   return (
     <Authentication>
       <Providers>
+        <ConsentGate />
         <PortalShellFrame
           isProfilePage={isProfilePage}
           isCheckoutPage={isCheckoutPage}
