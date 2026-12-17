@@ -22,7 +22,7 @@ export type ConsentModalProps = {
   askUpdates: boolean
   isSubmitting: boolean
   /** "stale" = the terms version changed while the modal was open. */
-  error: "stale" | "generic" | null
+  error: "stale" | "reauth" | "generic" | null
   /** `updatesOptIn` is true/false when the box was shown, null when hidden. */
   onAccept: (updatesOptIn: boolean | null) => void
   onSignOut: () => void
@@ -122,11 +122,7 @@ export default function ConsentModal({
           <div role="alert">
             {error && (
               <p className="text-sm text-destructive">
-                {t(
-                  error === "stale"
-                    ? "consent.error_stale"
-                    : "consent.error_generic",
-                )}
+                {t(`consent.error_${error}`)}
               </p>
             )}
           </div>

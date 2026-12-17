@@ -233,10 +233,17 @@ export function TenantForm({ defaultValues, onSuccess }: TenantFormProps) {
         // landing_mode is a SUPERADMIN-only field; the backend rejects any
         // non-null value sent by an ADMIN. Only include it for superadmins.
         if (isAdmin) {
-          // Empty turns the terms prompt off.
-          updateData.consent_terms_version =
-            value.consent_terms_version.trim() || null
-          updateData.consent_terms_url = value.consent_terms_url.trim() || null
+          // Send only what this admin changed, so saving another setting from
+          // a stale form cannot undo someone else's version bump. Empty turns
+          // the prompt off.
+          const version = value.consent_terms_version.trim()
+          const url = value.consent_terms_url.trim()
+          if (version !== (defaultValues?.consent_terms_version ?? "")) {
+            updateData.consent_terms_version = version || null
+          }
+          if (url !== (defaultValues?.consent_terms_url ?? "")) {
+            updateData.consent_terms_url = url || null
+          }
         }
         if (isSuperadmin) {
           updateData.landing_mode = value.landing_mode

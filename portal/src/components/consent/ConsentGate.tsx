@@ -7,7 +7,7 @@ import useAuth from "@/hooks/useAuth"
 import { queryKeys } from "@/lib/query-keys"
 import ConsentModal from "./ConsentModal"
 
-type ConsentError = "stale" | "generic" | null
+type ConsentError = "stale" | "reauth" | "generic" | null
 
 function conflictCode(error: unknown): string | undefined {
   if (!(error instanceof ApiError) || error.status !== 409) return undefined
@@ -25,6 +25,9 @@ export default function ConsentGate() {
   const { user, logout } = useAuth()
   const queryClient = useQueryClient()
   const [error, setError] = useState<ConsentError>(null)
+  // Bumped on a stale conflict so the modal remounts unchecked right away,
+  // even if the refetch fails or returns the same version.
+  const [resetCount, setResetCount] = useState(0)
   const consent = user?.consent
 
   const accept = useMutation({
@@ -46,13 +49,20 @@ export default function ConsentGate() {
       queryClient.invalidateQueries({ queryKey: queryKeys.profile.current }),
     onError: async (err) => {
       const code = conflictCode(err)
-      if (code === "terms_version_stale" || code === "terms_not_configured") {
-        // Pull the current terms (or the prompt being switched off); a new
-        // version remounts the modal unchecked, "off" closes it.
+      if (code === "terms_version_stale") {
+        setError("stale")
+        setResetCount((n) => n + 1)
         await queryClient.invalidateQueries({
           queryKey: queryKeys.profile.current,
         })
-        setError(code === "terms_version_stale" ? "stale" : "generic")
+      } else if (code === "terms_not_configured") {
+        // The prompt may have been switched off: refetch and close if so.
+        setError("generic")
+        await queryClient.invalidateQueries({
+          queryKey: queryKeys.profile.current,
+        })
+      } else if (code === "reauth_required") {
+        setError("reauth")
       } else {
         setError("generic")
       }
@@ -64,7 +74,7 @@ export default function ConsentGate() {
 
   return (
     <ConsentModal
-      key={`${user.id}:${termsVersion}`}
+      key={`${user.id}:${termsVersion}:${resetCount}`}
       termsUrl={consent.terms_url ?? null}
       askUpdates={consent.ask_updates}
       isSubmitting={accept.isPending}

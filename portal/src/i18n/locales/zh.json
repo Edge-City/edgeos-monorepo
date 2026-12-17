@@ -67,6 +67,7 @@
     "saving": "[PLACEHOLDER – pending timour] Saving…",
     "sign_out": "[PLACEHOLDER – pending timour] Sign out",
     "error_stale": "[PLACEHOLDER – pending timour] The terms were updated while this page was open. Please review and accept them again.",
+    "error_reauth": "[PLACEHOLDER – pending timour] Please sign in again to continue.",
     "error_generic": "[PLACEHOLDER – pending timour] Something went wrong saving your choice. Please try again."
   },
   "portal": {
