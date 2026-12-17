@@ -3,7 +3,7 @@ import logging
 
 import sentry_sdk
 from fastapi import FastAPI, Request, status
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, PlainTextResponse
 from fastapi.routing import APIRoute
 from loguru import logger
 from pydantic import ValidationError
@@ -63,6 +63,15 @@ application = FastAPI(
     title=settings.PROJECT_NAME,
     generate_unique_id_function=custom_generate_unique_id,
 )
+
+
+# Starlette generates uncaught errors outside the request middleware. Keep
+# its generic body and traceback reporting, but never cache a failed request.
+@application.exception_handler(500)
+def handle_server_error(_: Request, exc: Exception) -> PlainTextResponse:
+    return PlainTextResponse(
+        "Internal Server Error", status_code=500, headers={"Cache-Control": "no-store"}
+    )
 
 
 @application.exception_handler(RateLimitExceeded)

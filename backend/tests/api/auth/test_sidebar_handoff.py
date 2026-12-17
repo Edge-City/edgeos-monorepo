@@ -8,6 +8,7 @@ from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
+from fastapi.testclient import TestClient
 
 from app.api.third_party_app import crud
 from app.api.third_party_sso.models import (
@@ -125,6 +126,19 @@ def test_sso_errors_and_limits_are_not_cached(client, sidebar, exchange):
     for response, status in [(unauthorized, 401), (invalid, 422), (limited, 429)]:
         assert response.status_code == status
         assert response.headers["cache-control"] == "no-store"
+
+
+def test_unhandled_sso_error_is_private_and_not_cached(client, setup_sso):
+    _, popup, app, _, _ = setup_sso
+    url = f"/api/v1/auth/human/third-party/sso/sign-in/{popup.tenant_id}/{app.id}"
+    with patch(
+        "app.api.third_party_sso.service.email_sign_in_url",
+        side_effect=RuntimeError("private registration data"),
+    ):
+        response = TestClient(client.app, raise_server_exceptions=False).get(url)
+    assert response.status_code == 500
+    assert response.headers["cache-control"] == "no-store"
+    assert response.text == "Internal Server Error"
 
 
 def test_single_use_identity_and_disconnect(client, db, setup_sso, exchange):
