@@ -172,7 +172,10 @@ class TenantUpdate(SQLModel):
             return None
         if not value.lower().startswith("https://") or not urlsplit(value).hostname:
             raise ValueError("consent_terms_url must use HTTPS with a hostname")
-        return str(HttpUrl(value))
+        canonical = str(HttpUrl(value))
+        if len(canonical) > 2048:
+            raise ValueError("Canonical consent_terms_url exceeds 2048 characters")
+        return canonical
 
     @model_validator(mode="after")
     def validate_custom_domain(self) -> Self:

@@ -2,6 +2,7 @@ import csv
 import io
 import uuid
 from datetime import datetime
+from unittest.mock import AsyncMock
 
 import pytest
 from sqlalchemy import text
@@ -51,7 +52,11 @@ def person(db, tenant_a):
 
 @pytest.fixture
 def headers(person):
-    return auth(create_access_token(subject=person.id, token_type="human"))
+    return auth(
+        create_access_token(
+            subject=person.id, token_type="human", verified_email=person.email
+        )
+    )
 
 
 def submit(client, headers, choice, version="v1"):
@@ -144,6 +149,33 @@ def test_subscribed_and_null_choice(client, db, person, headers, monkeypatch):
     assert not result["ask_updates"]
 
 
+def test_legacy_session_can_accept_terms_but_not_choose_updates(client, person):
+    legacy = auth(create_access_token(subject=person.id, token_type="human"))
+    for choice in (True, False):
+        response = submit(client, legacy, choice)
+        assert response.status_code == 409
+        assert response.json()["detail"]["code"] == "reauth_required"
+    assert client.get(ME, headers=legacy).json()["consent"]["needs_terms"]
+    accepted = submit(client, legacy, None).json()
+    assert not accepted["needs_terms"]
+    assert accepted["updates_opt_in"] == "not_asked"
+
+
+def test_deleted_tenant_cannot_accept(client, db, tenant_a, person, headers):
+    tenant_a.deleted = True
+    db.commit()
+    try:
+        response = submit(client, headers, True)
+        assert response.status_code == 404
+        assert response.json()["detail"] == "This organization is no longer available"
+        db.refresh(person)
+        assert person.terms_accepted_version is None
+        assert person.updates_opt_in == UpdatesOptIn.NOT_ASKED
+    finally:
+        tenant_a.deleted = False
+        db.commit()
+
+
 def test_only_explicit_portal_choices(client, person, headers):
     partner = create_access_token(
         subject=person.id,
@@ -165,7 +197,14 @@ def test_partner_discovery_omits_consent():
 
 @pytest.mark.parametrize(
     "url",
-    ["https:example.com", "https:///terms", "/terms", "javascript:alert(1)", "data:,x"],
+    [
+        "https:example.com",
+        "https:///terms",
+        "/terms",
+        "javascript:alert(1)",
+        "data:,x",
+        pytest.param("https://example.com/" + "é" * 400, id="encoded-too-long"),
+    ],
 )
 def test_invalid_terms_url(client, tenant_a, admin_token_tenant_a, url):
     result = client.patch(
@@ -314,7 +353,7 @@ def test_export(client, db, person, headers, tenant_b, admin_token_tenant_a):
 
 
 def test_group_leader_email_change_does_not_transfer_consent(
-    client, db, person, headers, popup_tenant_a, admin_token_tenant_a
+    client, db, person, headers, popup_tenant_a, admin_token_tenant_a, monkeypatch
 ):
     tenant_id = person.tenant_id
     popup_id = popup_tenant_a.id
@@ -362,7 +401,24 @@ def test_group_leader_email_change_does_not_transfer_consent(
         assert current["updates_opt_in"] == "not_asked"
         assert current["updates_opt_in_source"] is None
         assert current["updates_opt_in_at"] is None
-        renewed = submit(client, headers, True).json()
+        rejected = submit(client, headers, True)
+        assert rejected.status_code == 409
+        assert rejected.json()["detail"]["code"] == "reauth_required"
+        assert client.get(ME, headers=headers).json()["consent"] == current
+
+        mail = AsyncMock()
+        monkeypatch.setattr("app.api.auth.crud.get_email_service", lambda: mail)
+        monkeypatch.setattr("app.api.auth.crud.is_redis_available", lambda: False)
+        credentials = {"tenant_id": str(tenant_id), "email": replacement.upper()}
+        login = client.post("/api/v1/auth/human/login", json=credentials)
+        assert login.status_code == 200
+        code = mail.send_login_code_human.call_args.kwargs["context"].auth_code
+        authenticated = client.post(
+            "/api/v1/auth/human/authenticate", json={**credentials, "code": code}
+        )
+        assert authenticated.status_code == 200
+        fresh = auth(authenticated.json()["access_token"])
+        renewed = submit(client, fresh, True).json()
         assert renewed["updates_opt_in_at"] != original["updates_opt_in_at"]
         assert replacement.lower() in client.get(EXPORT, headers=admin).text
     finally:

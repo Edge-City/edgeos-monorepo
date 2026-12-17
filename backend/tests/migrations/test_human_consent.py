@@ -11,18 +11,33 @@ def test_opt_in_email_round_trip(test_engine):
         sql = connection.exec_driver_sql
         sql("CREATE SCHEMA email_test")
         sql("SET LOCAL search_path TO email_test")
-        sql("CREATE TABLE humans (email text, updates_opt_in text)")
+        sql(
+            """CREATE TABLE humans (
+                email text, updates_opt_in text,
+                updates_opt_in_at timestamptz DEFAULT now(),
+                updates_opt_in_source text DEFAULT 'portal_terms_prompt'
+            )"""
+        )
         sql("INSERT INTO humans VALUES ('legacy@example.com', 'yes')")
         with Operations.context(MigrationContext.configure(connection)):
             email_migration.upgrade()
             assert sql("SELECT updates_opt_in_email FROM humans").scalar_one() is None
-            email_migration.downgrade()
-            assert sql("SELECT * FROM humans").one() == ("legacy@example.com", "yes")
-            email_migration.upgrade()
-            sql("UPDATE humans SET updates_opt_in_email = 'new@example.com'")
-            assert sql("SELECT updates_opt_in_email FROM humans").scalar_one() == (
-                "new@example.com"
+            sql(
+                """INSERT INTO humans (email, updates_opt_in, updates_opt_in_email)
+                VALUES ('new@example.com', 'yes', 'old@example.com'),
+                       ('Same@example.com', 'yes', 'same@example.com')"""
             )
+            email_migration.downgrade()
+            assert sql(
+                """SELECT email, updates_opt_in, updates_opt_in_at IS NULL,
+                          updates_opt_in_source FROM humans ORDER BY lower(email)"""
+            ).all() == [
+                ("legacy@example.com", "not_asked", True, None),
+                ("new@example.com", "not_asked", True, None),
+                ("Same@example.com", "yes", False, "portal_terms_prompt"),
+            ]
+            email_migration.upgrade()
+            assert sql("SELECT count(updates_opt_in_email) FROM humans").scalar_one() == 0
 
 
 def test_human_consent_round_trip(test_engine):

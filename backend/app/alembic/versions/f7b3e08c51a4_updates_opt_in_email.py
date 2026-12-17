@@ -15,4 +15,16 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    # Older exports cannot distinguish an opt-in for a different address.
+    op.execute(
+        """
+        UPDATE humans
+        SET updates_opt_in = 'not_asked',
+            updates_opt_in_at = NULL,
+            updates_opt_in_source = NULL
+        WHERE (updates_opt_in_email IS NULL AND updates_opt_in = 'yes')
+           OR (updates_opt_in_email IS NOT NULL
+               AND updates_opt_in_email IS DISTINCT FROM lower(trim(email)))
+        """
+    )
     op.drop_column("humans", "updates_opt_in_email")
