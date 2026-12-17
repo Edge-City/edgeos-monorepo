@@ -34068,6 +34068,46 @@ export const SentBadgeAwardSchema = {
     title: 'SentBadgeAward'
 } as const;
 
+export const SidebarExchangeRequestSchema = {
+    properties: {
+        code: {
+            type: 'string',
+            pattern: '^[A-Za-z0-9_-]{43}\\.[A-Za-z0-9_-]{43}$',
+            title: 'Code'
+        },
+        redirect_uri: {
+            type: 'string',
+            maxLength: 2048,
+            title: 'Redirect Uri'
+        },
+        code_verifier: {
+            type: 'string',
+            maxLength: 128,
+            minLength: 43,
+            pattern: '^[A-Za-z0-9._~-]+$',
+            title: 'Code Verifier'
+        },
+        audience: {
+            type: 'string',
+            maxLength: 2048,
+            title: 'Audience'
+        },
+        tenant_id: {
+            type: 'string',
+            format: 'uuid',
+            title: 'Tenant Id'
+        },
+        popup_id: {
+            type: 'string',
+            format: 'uuid',
+            title: 'Popup Id'
+        }
+    },
+    type: 'object',
+    required: ['code', 'redirect_uri', 'code_verifier', 'audience', 'tenant_id', 'popup_id'],
+    title: 'SidebarExchangeRequest'
+} as const;
+
 export const SimpleFiSuccessBehaviorSchema = {
     type: 'string',
     enum: ['manual', 'automatic'],

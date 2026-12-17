@@ -10,9 +10,9 @@ from app.api.popup.models import PopupHomePages, Popups
 from app.api.popup.schemas import PopupStatus
 
 
-def get_accessible_home(
+def get_visible_popup(
     db: Session, slug: str, tenant_id: uuid.UUID, human_id: uuid.UUID
-) -> tuple[Popups, PopupHomePages]:
+) -> Popups:
     popup = db.exec(
         select(Popups).where(Popups.slug == slug, Popups.tenant_id == tenant_id)
     ).first()
@@ -23,6 +23,13 @@ def get_accessible_home(
         and not applications_crud.resolve_popup_access(db, human_id, popup.id).allowed
     ):
         raise HTTPException(status_code=404, detail="Home page not found")
+    return popup
+
+
+def get_accessible_home(
+    db: Session, slug: str, tenant_id: uuid.UUID, human_id: uuid.UUID
+) -> tuple[Popups, PopupHomePages]:
+    popup = get_visible_popup(db, slug, tenant_id, human_id)
     home = db.get(PopupHomePages, popup.id)
     if (
         not popup.custom_home_enabled

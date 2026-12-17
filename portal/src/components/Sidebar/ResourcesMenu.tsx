@@ -3,6 +3,7 @@ import { useCallback } from "react"
 import { useTranslation } from "react-i18next"
 import useResources from "@/hooks/useResources"
 import { trackPortalTelemetry } from "@/lib/portal-telemetry"
+import { sidebarApps } from "@/lib/sidebar-apps"
 import { useCityProvider } from "@/providers/cityProvider"
 import type { Resource, ResourceGroup } from "@/types/resources"
 import { Separator } from "../ui/separator"
@@ -149,6 +150,7 @@ const ResourcesMenu = () => {
 
   const hiddenItems = sidebarConfig?.hidden_items ?? []
   const configuredLayout = sidebarConfig?.layout
+  const apps = sidebarApps(city?.sidebar_config)
 
   const renderResourceSection = (group: ResourceGroup) => {
     const groupResources = resources.filter(
@@ -288,7 +290,31 @@ const ResourcesMenu = () => {
                 : renderStandaloneResource(block),
             )
           : resourceGroups.map((group) => renderResourceSection(group))}
-        {hasVisibleNavigation && <Separator className="my-4" />}
+        {city && apps.length > 0 && (
+          <SidebarGroup>
+            <SidebarGroupContent>
+              <SidebarMenu>
+                {apps.map((app) => (
+                  <SidebarMenuItem key={app.app_id}>
+                    <SidebarMenuButton asChild tooltip={app.label}>
+                      <a
+                        href={`/portal/${encodeURIComponent(city.slug)}/apps/${app.app_id}/launch?sidebar=1`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={() => setOpenMobile(false)}
+                      >
+                        <span>{app.label}</span>
+                      </a>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                ))}
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        )}
+        {(hasVisibleNavigation || apps.length > 0) && (
+          <Separator className="my-4" />
+        )}
       </nav>
     </SidebarContent>
   )

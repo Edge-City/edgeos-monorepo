@@ -17,8 +17,29 @@ vi.mock("@/client", async (original) => ({
   },
 }))
 vi.mock("next/navigation", () => ({
-  useParams: () => ({ popupSlug: "test-popup", appId: "test-app" }),
+  useParams: () => ({
+    popupSlug: "test-popup",
+    appId: mocks.query.includes("sidebar=1")
+      ? "01234567-89ab-4def-8000-0123456789ab"
+      : "test-app",
+  }),
   useSearchParams: () => new URLSearchParams(mocks.query),
+}))
+vi.mock("@/providers/cityProvider", () => ({
+  useCityProvider: () => ({
+    getCity: () => ({
+      slug: "test-popup",
+      sidebar_config: {
+        app_links: [
+          {
+            app_id: "01234567-89ab-4def-8000-0123456789ab",
+            label: "Housing",
+            url: "https://housing.example/",
+          },
+        ],
+      },
+    }),
+  }),
 }))
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
@@ -69,6 +90,21 @@ describe("third-party app launch", () => {
     })
     expect(mocks.launch).not.toHaveBeenCalled()
   })
+  it("offers ordinary sign-in if sidebar authorization fails", async () => {
+    const query = mocks.query
+    mocks.query = `sidebar=1&${query}`
+    try {
+      render(<ThirdPartyAppLaunch authorize />)
+      const fallback = await screen.findByRole("link", { name: /with email/ })
+      expect(fallback.getAttribute("href")).toBe("https://housing.example/")
+      expect(mocks.issue).toHaveBeenCalledWith(
+        expect.objectContaining({ sidebar: true }),
+      )
+    } finally {
+      mocks.query = query
+    }
+  })
+
   it("does not duplicate the issuance POST under StrictMode", async () => {
     render(
       <StrictMode>
