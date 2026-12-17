@@ -1,4 +1,4 @@
-from typing import Self
+from typing import Annotated, Self
 
 from pydantic import (
     AwareDatetime,
@@ -9,28 +9,32 @@ from pydantic import (
     model_validator,
 )
 
+EvidenceId = Annotated[str, Field(min_length=1, max_length=64)]
+EvidenceLabel = Annotated[str, Field(min_length=1, max_length=128)]
+QuestionText = Annotated[str, Field(min_length=1, max_length=512)]
+
 
 class EvidenceItem(BaseModel):
-    id: str = Field(min_length=1)
-    claim: str = Field(min_length=1)
-    source_title: str = Field(min_length=1)
-    source_url: HttpUrl | None
-    excerpt: str | None
+    id: EvidenceId
+    claim: str = Field(min_length=1, max_length=1024)
+    source_title: str = Field(min_length=1, max_length=256)
+    source_url: HttpUrl | None = Field(max_length=2048)
+    excerpt: str | None = Field(max_length=2048)
     verified: bool
 
 
 class EvidenceSummary(BaseModel):
-    summary: str = Field(min_length=1)
-    evidence_ids: list[str] = Field(min_length=1)
+    summary: str = Field(min_length=1, max_length=2048)
+    evidence_ids: list[EvidenceId] = Field(min_length=1, max_length=100)
 
 
 class EvidenceQuestion(BaseModel):
-    key: str
-    group: str
-    question: str
+    key: EvidenceId
+    group: EvidenceLabel
+    question: QuestionText
     score: float | None = Field(strict=True, ge=0, le=10)
-    rationale: str | None
-    evidence_ids: list[str]
+    rationale: str | None = Field(max_length=1024)
+    evidence_ids: list[EvidenceId] = Field(max_length=100)
 
     @field_validator("score")
     @classmethod
@@ -43,13 +47,13 @@ class EvidenceQuestion(BaseModel):
 class ApplicationEvidencePublic(BaseModel):
     organization: EvidenceSummary | None
     plans: EvidenceSummary | None
-    items: list[EvidenceItem]
-    questions: list[EvidenceQuestion]
-    follow_ups: list[str]
-    rubric_version: str
+    items: list[EvidenceItem] = Field(max_length=100)
+    questions: list[EvidenceQuestion] = Field(max_length=40)
+    follow_ups: list[QuestionText] = Field(max_length=20)
+    rubric_version: EvidenceLabel
     generated_at: AwareDatetime
-    evidence_model: str
-    scoring_model: str
+    evidence_model: EvidenceLabel
+    scoring_model: EvidenceLabel
 
     @model_validator(mode="after")
     def validate_citations(self) -> Self:

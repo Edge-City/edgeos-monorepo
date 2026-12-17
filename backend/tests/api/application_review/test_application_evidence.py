@@ -249,3 +249,50 @@ def test_invalid_scores_are_not_served(
     response = client.get(_url(enabled), headers=_headers(admin_token_tenant_a))
     assert response.status_code == 500
     assert "clinic" not in response.text
+
+
+@pytest.mark.parametrize("field", ["items", "questions", "follow_ups"])
+def test_oversized_report_lists_are_not_served(
+    client, db, enabled, report, admin_token_tenant_a, field
+):
+    data = report.report
+    if field == "items":
+        entries = [{**data[field][0], "id": str(i)} for i in range(101)]
+        entries[0]["id"] = "F1"
+    elif field == "questions":
+        entries = [{**data[field][0], "key": str(i)} for i in range(41)]
+    else:
+        entries = ["What next?"] * 21
+    report.report = {**data, field: entries}
+    db.commit()
+    response = client.get(_url(enabled), headers=_headers(admin_token_tenant_a))
+    assert response.status_code == 500
+
+
+@pytest.mark.parametrize(
+    "section,field,length",
+    [
+        ("plans", "summary", 2049),
+        ("items", "source_title", 257),
+        ("items", "claim", 1025),
+        ("items", "excerpt", 2049),
+        ("items", "source_url", 2049),
+        ("questions", "rationale", 1025),
+        ("questions", "question", 513),
+    ],
+)
+def test_oversized_report_text_is_not_served(
+    client, db, enabled, report, admin_token_tenant_a, section, field, length
+):
+    data = report.report
+    prefix = "https://example.org/" if field == "source_url" else ""
+    value = prefix.ljust(length, "x")
+    if section == "plans":
+        updated = {**data[section], field: value}
+    else:
+        updated = [{**data[section][0], field: value}]
+    report.report = {**data, section: updated}
+    db.commit()
+    response = client.get(_url(enabled), headers=_headers(admin_token_tenant_a))
+    assert response.status_code == 500
+    assert value not in response.text
