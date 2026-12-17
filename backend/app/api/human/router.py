@@ -54,7 +54,6 @@ from app.core.dependencies.users import (
     AdminOrApiKeySession_HumansWrite,
     CurrentAdmin,
     CurrentHuman,
-    CurrentHumanMainSession,
     CurrentOperator,
     CurrentSuperadmin,
     HumanTenantSession,
@@ -201,7 +200,7 @@ _check_consent_scope = require_human_scope("portal:profile:write")
 @router.post("/me/consent")
 def submit_consent(
     data: ConsentUpdate,
-    current_user: CurrentHumanMainSession,
+    current_user: CurrentHuman,
     db: SessionDep,
     token: Annotated[TokenPayload, Depends(get_token_payload)],
     lookup: Annotated[SubscriberLookup, Depends(get_subscriber_lookup)],
