@@ -1,6 +1,13 @@
 from typing import Self
 
-from pydantic import AwareDatetime, BaseModel, Field, HttpUrl, model_validator
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    Field,
+    HttpUrl,
+    field_validator,
+    model_validator,
+)
 
 
 class EvidenceItem(BaseModel):
@@ -21,9 +28,16 @@ class EvidenceQuestion(BaseModel):
     key: str
     group: str
     question: str
-    score: float | None = Field(ge=0, le=10)
+    score: float | None = Field(strict=True, ge=0, le=10)
     rationale: str | None
     evidence_ids: list[str]
+
+    @field_validator("score")
+    @classmethod
+    def validate_precision(cls, value: float | None) -> float | None:
+        if value is not None and value != round(value, 1):
+            raise ValueError("Scores must have at most one decimal place")
+        return value
 
 
 class ApplicationEvidencePublic(BaseModel):

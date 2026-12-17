@@ -122,12 +122,14 @@ def test_disabled_by_default_and_enforced_on_every_read(
         assert client.get(_url(application), headers=headers).status_code == expected
 
 
+@pytest.mark.parametrize("score", [None, 0, 7.5, 10])
 def test_report_is_read_only_and_unknown_is_not_zero(
-    client, db, enabled, report, operator_token_tenant_a
+    client, db, enabled, report, operator_token_tenant_a, score
 ):
     headers = _headers(operator_token_tenant_a)
+    first, unknown = report.report["questions"]
+    original = {**report.report, "questions": [{**first, "score": score}, unknown]}
     # A producer's additional data must not escape through the typed API.
-    original = report.report
     report.report = {**original, "overall": 8, "private_notes": "not for display"}
     db.commit()
     result = client.get(_url(enabled), headers=headers)
@@ -223,7 +225,16 @@ def test_override_requires_exact_flow_reviewer(
 
 @pytest.mark.parametrize(
     "score,refs,verified",
-    [(11, ["F1"], True), (0, [], True), (7.5, ["missing"], True), (3, ["F1"], False)],
+    [
+        (True, ["F1"], True),
+        ("7", ["F1"], True),
+        (7.55, ["F1"], True),
+        (-1, ["F1"], True),
+        (11, ["F1"], True),
+        (0, [], True),
+        (7.5, ["missing"], True),
+        (3, ["F1"], False),
+    ],
 )
 def test_invalid_scores_are_not_served(
     client, db, enabled, report, admin_token_tenant_a, score, refs, verified
