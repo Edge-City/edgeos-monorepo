@@ -14,6 +14,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Label } from "@/components/ui/label"
+import { useTenant } from "@/providers/tenantProvider"
 
 export type ConsentModalProps = {
   termsUrl: string | null
@@ -29,7 +30,8 @@ export type ConsentModalProps = {
 
 /**
  * First-login terms + updates prompt. Not dismissible: Esc and outside clicks
- * are swallowed, and the only other action is signing out.
+ * are swallowed, and the only other action is signing out. The parent keys
+ * it by person and terms version, so a new version starts unchecked.
  */
 export default function ConsentModal({
   termsUrl,
@@ -40,18 +42,12 @@ export default function ConsentModal({
   onSignOut,
 }: ConsentModalProps) {
   const { t } = useTranslation()
+  const { tenant } = useTenant()
+  const tenantName = tenant?.name ?? ""
   const termsId = useId()
   const updatesId = useId()
   const [termsChecked, setTermsChecked] = useState(false)
   const [updatesChecked, setUpdatesChecked] = useState(false)
-
-  // A stale version means the person never saw the new terms: make them
-  // tick the box again.
-  const [lastError, setLastError] = useState(error)
-  if (error !== lastError) {
-    setLastError(error)
-    if (error === "stale") setTermsChecked(false)
-  }
 
   return (
     <Dialog open>
@@ -63,7 +59,9 @@ export default function ConsentModal({
         onInteractOutside={(e) => e.preventDefault()}
       >
         <DialogHeader>
-          <DialogTitle>{t("consent.title")}</DialogTitle>
+          <DialogTitle>
+            {t("consent.title", { tenant: tenantName })}
+          </DialogTitle>
           <DialogDescription>{t("consent.description")}</DialogDescription>
         </DialogHeader>
 
@@ -77,7 +75,7 @@ export default function ConsentModal({
               required
             />
             <Label htmlFor={termsId} className="cursor-pointer leading-snug">
-              {t("consent.terms_label")}
+              {t("consent.terms_label", { tenant: tenantName })}
             </Label>
           </div>
           {termsUrl && (
@@ -109,7 +107,7 @@ export default function ConsentModal({
                   htmlFor={updatesId}
                   className="cursor-pointer leading-snug"
                 >
-                  {t("consent.updates_label")}
+                  {t("consent.updates_label", { tenant: tenantName })}
                 </Label>
                 <p
                   id={`${updatesId}-hint`}

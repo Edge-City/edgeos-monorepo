@@ -436,9 +436,9 @@ function Humans() {
             End-users who interact with your gatherings
           </p>
         </div>
-        {isContextReady && (
-          <div className="flex items-center gap-2">
-            <UpdatesOptInExportButton />
+        <div className="flex items-center gap-2">
+          <UpdatesOptInExportButton />
+          {isContextReady && (
             <Button
               variant="outline"
               onClick={handleExport}
@@ -456,8 +456,8 @@ function Humans() {
                   ? "Export filtered CSV"
                   : "Export CSV"}
             </Button>
-          </div>
-        )}
+          )}
+        </div>
       </div>
       {!needsTenantSelection && <HumansTable />}
     </div>

@@ -11,6 +11,7 @@ import {
   Lock,
   Mail,
   Megaphone,
+  ScrollText,
   ShoppingCart,
   User,
 } from "lucide-react"
@@ -55,6 +56,21 @@ function validateHostname(
   if (!value) return undefined
   if (value.includes("://") || value.includes("/") || value.includes(":")) {
     return `Enter a plain hostname (no scheme, path, or port). Example: ${example}`
+  }
+  return undefined
+}
+
+/** Mirrors the backend: an explicit https:// URL with a host. */
+export function validateConsentTermsUrl(value: string): string | undefined {
+  const url = value.trim()
+  if (!url) return undefined
+  if (!/^https:\/\/[^/?#\s]/.test(url)) {
+    return "Enter a full link starting with https:// (for example https://example.com/terms)"
+  }
+  try {
+    if (!new URL(url).hostname) throw new Error("no host")
+  } catch {
+    return "Enter a full link starting with https:// (for example https://example.com/terms)"
   }
   return undefined
 }
@@ -185,6 +201,8 @@ export function TenantForm({ defaultValues, onSuccess }: TenantFormProps) {
       smtp_password: "",
       smtp_tls: defaultValues?.smtp_tls ?? true,
       smtp_ssl: defaultValues?.smtp_ssl ?? false,
+      consent_terms_version: defaultValues?.consent_terms_version ?? "",
+      consent_terms_url: defaultValues?.consent_terms_url ?? "",
     },
     onSubmit: ({ value }) => {
       const smtpHost = value.smtp_host.trim()
@@ -214,6 +232,12 @@ export function TenantForm({ defaultValues, onSuccess }: TenantFormProps) {
         }
         // landing_mode is a SUPERADMIN-only field; the backend rejects any
         // non-null value sent by an ADMIN. Only include it for superadmins.
+        if (isAdmin) {
+          // Empty turns the terms prompt off.
+          updateData.consent_terms_version =
+            value.consent_terms_version.trim() || null
+          updateData.consent_terms_url = value.consent_terms_url.trim() || null
+        }
         if (isSuperadmin) {
           updateData.landing_mode = value.landing_mode
         }
@@ -544,6 +568,63 @@ export function TenantForm({ defaultValues, onSuccess }: TenantFormProps) {
         </InlineSection>
 
         <Separator />
+
+        {/* Terms and updates prompt */}
+        {isEdit && isAdmin && (
+          <>
+            <InlineSection title="Terms and updates prompt">
+              <form.Field name="consent_terms_version">
+                {(field) => (
+                  <InlineRow
+                    icon={
+                      <ScrollText className="h-4 w-4 text-muted-foreground" />
+                    }
+                    label="Terms version"
+                    description="Leave empty to turn the prompt off. Changing the version asks everyone to accept the terms again."
+                  >
+                    <Input
+                      placeholder="e.g. 2026-12"
+                      maxLength={64}
+                      value={field.state.value}
+                      onBlur={field.handleBlur}
+                      onChange={(e) => field.handleChange(e.target.value)}
+                      className="max-w-xs text-sm"
+                    />
+                  </InlineRow>
+                )}
+              </form.Field>
+              <form.Field
+                name="consent_terms_url"
+                validators={{
+                  onBlur: ({ value }) => validateConsentTermsUrl(value),
+                  onChange: ({ value }) => validateConsentTermsUrl(value),
+                }}
+              >
+                {(field) => (
+                  <div>
+                    <InlineRow
+                      icon={<Globe className="h-4 w-4 text-muted-foreground" />}
+                      label="Terms link"
+                      description="Shown in the prompt. Must start with https://"
+                    >
+                      <Input
+                        placeholder="https://example.com/terms"
+                        maxLength={2048}
+                        value={field.state.value}
+                        onBlur={field.handleBlur}
+                        onChange={(e) => field.handleChange(e.target.value)}
+                        className="max-w-md text-sm"
+                      />
+                    </InlineRow>
+                    <FieldError errors={field.state.meta.errors} />
+                  </div>
+                )}
+              </form.Field>
+            </InlineSection>
+
+            <Separator />
+          </>
+        )}
 
         {/* Custom Domain */}
         {isEdit && (
