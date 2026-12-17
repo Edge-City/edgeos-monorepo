@@ -218,6 +218,23 @@ const openapi = {
         responses: { "200": { content: { "text/csv": {} } } },
       },
     },
+    "/api/v1/humans/me/consent": {
+      post: {
+        operationId: "submit_consent",
+        tags: ["humans"],
+        requestBody: {
+          content: { "application/json": { schema: { type: "object" } } },
+        },
+        responses: { "200": { content: { "application/json": {} } } },
+      },
+    },
+    "/api/v1/humans/updates-opt-in/export": {
+      get: {
+        operationId: "export_updates_opt_in",
+        tags: ["humans"],
+        responses: { "200": { content: { "text/csv": {} } } },
+      },
+    },
     "/api/v1/auth/login": {
       post: {
         operationId: "login",
@@ -275,6 +292,28 @@ describe("EdgeOSOperationCatalog", () => {
     await expect(catalog.get("list_ai_conversations")).rejects.toMatchObject({
       status: 404,
     })
+  })
+
+  it("keeps consent and opt-in downloads out of the assistant", async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(response(openapi))
+    vi.stubGlobal("fetch", fetchMock)
+    const catalog = new EdgeOSOperationCatalog("http://backend:8000")
+
+    for (const operationId of ["submit_consent", "export_updates_opt_in"]) {
+      await expect(catalog.search(operationId)).resolves.not.toContainEqual(
+        expect.objectContaining({ operationId }),
+      )
+      await expect(catalog.describe(operationId)).rejects.toMatchObject({
+        status: 404,
+      })
+      await expect(
+        catalog.execute(operationId, context, {}),
+      ).rejects.toMatchObject({ status: 404 })
+    }
+    await expect(
+      catalog.download("export_updates_opt_in", context, {}),
+    ).rejects.toMatchObject({ status: 404 })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
   it("prepares and streams declared file downloads without putting bytes in tool output", async () => {
