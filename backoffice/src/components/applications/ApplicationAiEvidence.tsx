@@ -337,11 +337,15 @@ export function ApplicationAiEvidence({
       popupId,
     ],
     enabled: Boolean(user?.id),
-    queryFn: () =>
-      ApplicationEvidenceService.getApplicationEvidence({
+    queryFn: ({ signal }) => {
+      const request = ApplicationEvidenceService.getApplicationEvidence({
         applicationId,
         popupId,
-      }),
+      })
+      // Unmounting aborts the query; cancel the HTTP request with it.
+      signal.addEventListener("abort", () => request.cancel())
+      return request
+    },
     retry: false,
     refetchOnWindowFocus: false,
     staleTime: 0,

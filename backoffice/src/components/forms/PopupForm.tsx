@@ -60,6 +60,7 @@ import {
   PopupSidebarEditor,
 } from "@/components/forms/PopupSidebarEditor"
 import { PopupThirdPartyApps } from "@/components/forms/PopupThirdPartyApps"
+import { aiEvidencePatch } from "@/components/forms/popupAiEvidencePatch"
 import { applicationReviewVisibility } from "@/components/forms/popupApplicationReviewVisibility"
 import { getMissingLaunchFields } from "@/components/forms/popupLaunchChecklist"
 import { ReviewersManager } from "@/components/forms/ReviewersManager"
@@ -407,15 +408,11 @@ export function PopupForm({
         // retype it from a screen that never asked.
         ...(isEdit ? {} : { sale_type: value.sale_type }),
         events_enabled: value.events_enabled,
-        // On edit, only a deliberate change is sent: resubmitting the value the
-        // form loaded with would undo a change made elsewhere since.
-        ...(!isEdit ||
-        form.getFieldMeta("application_ai_evidence_enabled")?.isDirty
-          ? {
-              application_ai_evidence_enabled:
-                value.application_ai_evidence_enabled,
-            }
-          : {}),
+        ...aiEvidencePatch({
+          isEdit,
+          current: value.application_ai_evidence_enabled,
+          loaded: defaultValues?.application_ai_evidence_enabled ?? false,
+        }),
         edit_passes_enabled: value.edit_passes_enabled,
         self_check_in_enabled: value.self_check_in_enabled,
         waivers_enabled: value.waivers_enabled,

@@ -84,10 +84,13 @@ const report: ApplicationEvidencePublic = {
   scoring_model: "Fictional demo",
 }
 
-function renderPanel() {
-  const client = new QueryClient({
-    defaultOptions: { queries: { retry: false, gcTime: 0 } },
+function newClient() {
+  return new QueryClient({
+    defaultOptions: { queries: { retry: false } },
   })
+}
+
+function renderPanel(client = newClient()) {
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   )
@@ -143,25 +146,49 @@ describe("ApplicationAiEvidence", () => {
     expect(get).toHaveBeenCalledWith({ applicationId: "app", popupId: "pop" })
   })
 
-  it("refetches on every open and never shows the earlier report meanwhile", async () => {
+  it("cancels an in-flight request on unmount and never reuses it or an earlier report on reopen", async () => {
     get.mockClear()
-    get.mockResolvedValueOnce(report as never)
-    const first = renderPanel()
-    expect(await screen.findByText("Practical offer?")).toBeInTheDocument()
-    first.unmount()
+    const client = newClient()
 
-    let release: (value: never) => void = () => {}
+    // Open 1 is still loading when the panel closes.
+    const cancelFirst = vi.fn()
     get.mockReturnValueOnce(
-      new Promise<never>((resolve) => {
-        release = resolve
+      Object.assign(new Promise<never>(() => {}), {
+        cancel: cancelFirst,
       }) as never,
     )
-    renderPanel()
+    const first = renderPanel(client)
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(1))
+    first.unmount()
+    expect(cancelFirst).toHaveBeenCalledTimes(1)
+
+    // Open 2 makes a fresh request and shows loading, then its own result.
+    let release: (value: never) => void = () => {}
+    get.mockReturnValueOnce(
+      Object.assign(
+        new Promise<never>((resolve) => {
+          release = resolve
+        }),
+        { cancel: vi.fn() },
+      ) as never,
+    )
+    const second = renderPanel(client)
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(2))
+    expect(screen.getByText("Loading…")).toBeInTheDocument()
+    release(report as never)
+    expect(await screen.findByText("Practical offer?")).toBeInTheDocument()
+    second.unmount()
+
+    // Open 3 does not show the report from open 2 while it refetches.
+    get.mockReturnValueOnce(
+      Object.assign(new Promise<never>(() => {}), {
+        cancel: vi.fn(),
+      }) as never,
+    )
+    renderPanel(client)
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(3))
     expect(screen.queryByText("Practical offer?")).toBeNull()
     expect(screen.getByText("Loading…")).toBeInTheDocument()
-    release(null as never)
-    expect(await screen.findByText("No report yet.")).toBeInTheDocument()
-    expect(get).toHaveBeenCalledTimes(2)
   })
 
   it("shows a quiet empty state for a null report", async () => {
