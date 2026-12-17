@@ -1,7 +1,7 @@
 """Add opt-in application evidence for reviewers.
 
 Revision ID: 9430251e37d8
-Revises: e4c1a9b7d2f3
+Revises: 4acbef907b31
 """
 
 import sqlalchemy as sa
@@ -11,7 +11,7 @@ from sqlalchemy.dialects import postgresql
 from app.alembic.utils import add_tenant_table_permissions
 
 revision = "9430251e37d8"
-down_revision = "e4c1a9b7d2f3"
+down_revision = "4acbef907b31"
 branch_labels = None
 depends_on = None
 
