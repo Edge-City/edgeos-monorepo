@@ -3,6 +3,26 @@ from alembic.operations import Operations
 from sqlalchemy import inspect
 
 from app.alembic.versions import d6ca84f1b923_human_consent as migration
+from app.alembic.versions import f7b3e08c51a4_updates_opt_in_email as email_migration
+
+
+def test_opt_in_email_round_trip(test_engine):
+    with test_engine.connect() as connection:
+        sql = connection.exec_driver_sql
+        sql("CREATE SCHEMA email_test")
+        sql("SET LOCAL search_path TO email_test")
+        sql("CREATE TABLE humans (email text, updates_opt_in text)")
+        sql("INSERT INTO humans VALUES ('legacy@example.com', 'yes')")
+        with Operations.context(MigrationContext.configure(connection)):
+            email_migration.upgrade()
+            assert sql("SELECT updates_opt_in_email FROM humans").scalar_one() is None
+            email_migration.downgrade()
+            assert sql("SELECT * FROM humans").one() == ("legacy@example.com", "yes")
+            email_migration.upgrade()
+            sql("UPDATE humans SET updates_opt_in_email = 'new@example.com'")
+            assert sql("SELECT updates_opt_in_email FROM humans").scalar_one() == (
+                "new@example.com"
+            )
 
 
 def test_human_consent_round_trip(test_engine):

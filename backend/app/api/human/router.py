@@ -54,6 +54,7 @@ from app.core.dependencies.users import (
     AdminOrApiKeySession_HumansWrite,
     CurrentAdmin,
     CurrentHuman,
+    CurrentHumanMainSession,
     CurrentOperator,
     CurrentSuperadmin,
     HumanTenantSession,
@@ -62,6 +63,7 @@ from app.core.dependencies.users import (
     UserOrApiKey_HumansRead,
     UserOrApiKeySession_HumansRead,
     needs,
+    require_human_scope,
 )
 from app.core.rate_limit import RateLimit
 from app.core.security import TokenPayload, get_token_payload
@@ -191,19 +193,23 @@ def get_current_human_info(
     )
 
 
-@router.post("/me/consent", dependencies=[needs("portal:profile:write")])
+# Enforce profile-write without registering this portal-only action for partners.
+_check_consent_scope = require_human_scope("portal:profile:write")
+
+
+@router.post("/me/consent")
 def submit_consent(
     data: ConsentUpdate,
-    current_user: CurrentHuman,
-    db: HumanTenantSession,
-    main_db: SessionDep,
+    current_user: CurrentHumanMainSession,
+    db: SessionDep,
     token: Annotated[TokenPayload, Depends(get_token_payload)],
     lookup: Annotated[SubscriberLookup, Depends(get_subscriber_lookup)],
 ) -> ConsentPublic:
     if token.issued_via != "portal" or token.via_api_key:
         raise HTTPException(status_code=403)
-    # Tenant roles cannot read tenants. Hold the version stable until commit.
-    tenant = main_db.exec(
+    _check_consent_scope(token)
+    # Keep the version stable through the tenant-qualified human update.
+    tenant = db.exec(
         select(Tenants)
         .where(Tenants.id == current_user.tenant_id)
         .with_for_update(read=True)

@@ -67,6 +67,7 @@ class Humans(HumanBase, table=True):
         default=None, sa_column=Column(DateTime(timezone=True))
     )
     updates_opt_in_source: str | None = Field(default=None, max_length=64)
+    updates_opt_in_email: str | None = Field(default=None, max_length=255)
 
     # Public profile share link (SIM-108). The token is opaque, generated on
     # first read and regenerable; sharing is off until the human opts in.
@@ -134,7 +135,7 @@ class Humans(HumanBase, table=True):
         return None
 
 
-register_email_normalization(Humans, "email")
+register_email_normalization(Humans, "email", "updates_opt_in_email")
 
 
 class HumanDirectorySettings(SQLModel, table=True):

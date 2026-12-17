@@ -6,6 +6,9 @@ from datetime import datetime
 import pytest
 from sqlalchemy import text
 
+from app.api.access.introspection import SCOPE_ROUTES_REGISTRY
+from app.api.application.models import Applications
+from app.api.group.models import GroupLeaders, GroupMembers, Groups
 from app.api.human.models import Humans
 from app.api.human.schemas import (
     HumanCreate,
@@ -16,6 +19,7 @@ from app.api.human.schemas import (
 from app.core.security import create_access_token
 from app.main import application
 from app.services.subscriber_lookup import get_subscriber_lookup
+from tests._flow_helpers import application_flow_id, group_flow_id
 
 ME = "/api/v1/humans/me"
 EXPORT = "/api/v1/humans/updates-opt-in/export"
@@ -153,14 +157,106 @@ def test_only_explicit_portal_choices(client, person, headers):
     assert consent["needs_terms"] and consent["ask_updates"]
 
 
-def test_profile_cannot_write_consent(client, headers):
-    fields = {
+def test_partner_discovery_omits_consent():
+    routes = SCOPE_ROUTES_REGISTRY["portal:profile:write"]
+    assert any(route.path == ME for route in routes)
+    assert all(route.path != f"{ME}/consent" for route in routes)
+
+
+@pytest.mark.parametrize(
+    "url",
+    ["https:example.com", "https:///terms", "/terms", "javascript:alert(1)", "data:,x"],
+)
+def test_invalid_terms_url(client, tenant_a, admin_token_tenant_a, url):
+    result = client.patch(
+        f"/api/v1/tenants/{tenant_a.id}",
+        headers=auth(admin_token_tenant_a),
+        json={"consent_terms_url": url},
+    )
+    assert result.status_code == 422
+
+
+def test_terms_url_is_canonical(client, headers, tenant_a, admin_token_tenant_a):
+    result = client.patch(
+        f"/api/v1/tenants/{tenant_a.id}",
+        headers=auth(admin_token_tenant_a),
+        json={"consent_terms_url": "HTTPS://EXAMPLE.COM:443/new terms"},
+    )
+    assert result.status_code == 200
+    consent = client.get(ME, headers=headers).json()["consent"]
+    assert consent["terms_url"] == "https://example.com/new%20terms"
+
+
+def test_forged_identity_ignored(client, db, person, headers, tenant_b):
+    other = Humans(tenant_id=tenant_b.id, email=f"{uuid.uuid4().hex}@example.com")
+    db.add(other)
+    db.commit()
+    try:
+        response = client.post(
+            f"{ME}/consent",
+            headers={**headers, "X-Tenant-Id": str(tenant_b.id)},
+            json={
+                "human_id": str(other.id),
+                "tenant_id": str(tenant_b.id),
+                "terms_version": "v1",
+                "updates_opt_in": True,
+                "updates_opt_in_email": other.email,
+            },
+        )
+        assert response.status_code == 200
+        db.refresh(other)
+        db.refresh(person)
+        assert other.terms_accepted_version is None
+        assert other.updates_opt_in == UpdatesOptIn.NOT_ASKED
+        assert person.updates_opt_in_email == person.email
+        assert person.updates_opt_in == UpdatesOptIn.YES
+    finally:
+        db.delete(other)
+        db.commit()
+
+
+@pytest.fixture
+def fields():
+    return {
         "terms_accepted_version": "v1",
         "terms_accepted_at": "2026-01-01T00:00:00Z",
         "updates_opt_in": "yes",
         "updates_opt_in_at": "2026-01-01T00:00:00Z",
         "updates_opt_in_source": "spoofed",
+        "updates_opt_in_email": "spoofed@example.com",
     }
+
+
+def test_staff_cannot_write_consent(
+    client, db, fields, person, superadmin_token, admin_token_tenant_a
+):
+    response = client.patch(
+        f"/api/v1/humans/{person.id}",
+        headers=auth(admin_token_tenant_a),
+        json={**fields, "first_name": "Updated"},
+    )
+    assert response.status_code == 200
+    db.refresh(person)
+    assert person.first_name == "Updated"
+    response = client.post(
+        "/api/v1/humans",
+        headers={**auth(superadmin_token), "X-Tenant-Id": str(person.tenant_id)},
+        json={**fields, "email": f"{uuid.uuid4().hex}@example.com"},
+    )
+    assert response.status_code == 201
+    created = db.get_one(Humans, uuid.UUID(response.json()["id"]))
+    try:
+        for human in (person, created):
+            assert human.updates_opt_in == UpdatesOptIn.NOT_ASKED
+            assert all(
+                getattr(human, key) is None for key in fields if key != "updates_opt_in"
+            )
+    finally:
+        db.delete(created)
+        db.commit()
+
+
+def test_profile_cannot_write_consent(client, headers, fields):
     for schema in (HumanCreate, HumanProfileUpdate, HumanUpdate):
         assert fields.keys().isdisjoint(schema.model_fields)
     before = client.get(ME, headers=headers).json()["consent"]
@@ -183,6 +279,8 @@ def test_export(client, db, person, headers, tenant_b, admin_token_tenant_a):
             (person.tenant_id, UpdatesOptIn.NOT_ASKED),
         )
     ]
+    for other in others:
+        other.updates_opt_in_email = other.email
     db.add_all(others)
     db.commit()
     try:
@@ -215,8 +313,84 @@ def test_export(client, db, person, headers, tenant_b, admin_token_tenant_a):
         db.commit()
 
 
-def test_export_forbidden(
-    client, headers, operator_token_tenant_a, viewer_token_tenant_a
+def test_group_leader_email_change_does_not_transfer_consent(
+    client, db, person, headers, popup_tenant_a, admin_token_tenant_a
 ):
-    for caller in (headers, auth(operator_token_tenant_a), auth(viewer_token_tenant_a)):
+    tenant_id = person.tenant_id
+    popup_id = popup_tenant_a.id
+    leader = Humans(tenant_id=tenant_id, email=f"{uuid.uuid4().hex}@example.com")
+    group = Groups(
+        tenant_id=tenant_id,
+        popup_id=popup_id,
+        sales_flow_id=group_flow_id(db, popup_id),
+        name="Consent",
+        slug=f"consent-{uuid.uuid4().hex}",
+    )
+    member_app = Applications(
+        tenant_id=tenant_id,
+        popup_id=popup_id,
+        human_id=person.id,
+        sales_flow_id=application_flow_id(db, popup_id),
+        status="draft",
+    )
+    db.add_all([group, leader, member_app])
+    db.flush()
+    membership = GroupMembers(
+        group_id=group.id, human_id=person.id, tenant_id=tenant_id
+    )
+    leadership = GroupLeaders(
+        group_id=group.id, human_id=leader.id, tenant_id=tenant_id
+    )
+    db.add_all([membership, leadership])
+    db.commit()
+    admin = auth(admin_token_tenant_a)
+    try:
+        original = submit(client, headers, True).json()
+        assert person.email in client.get(EXPORT, headers=admin).text
+        replacement = f"New-{uuid.uuid4().hex}@example.com"
+        token = create_access_token(subject=leader.id, token_type="human")
+        changed = client.put(
+            f"/api/v1/groups/my/{group.id}/members/{person.id}",
+            headers=auth(token),
+            json={"email": replacement},
+        )
+        assert changed.status_code == 200
+        assert changed.json()["email"] == replacement.lower()
+        assert not list(csv.DictReader(io.StringIO(client.get(EXPORT, headers=admin).text)))
+        current = client.get(ME, headers=headers).json()["consent"]
+        assert current["ask_updates"] and not current["needs_terms"]
+        assert current["updates_opt_in"] == "not_asked"
+        assert current["updates_opt_in_source"] is None
+        assert current["updates_opt_in_at"] is None
+        renewed = submit(client, headers, True).json()
+        assert renewed["updates_opt_in_at"] != original["updates_opt_in_at"]
+        assert replacement.lower() in client.get(EXPORT, headers=admin).text
+    finally:
+        for row in (membership, leadership, member_app):
+            db.delete(row)
+        db.flush()
+        db.delete(group)
+        db.delete(leader)
+        db.commit()
+
+
+def test_export_forbidden(
+    client,
+    headers,
+    tenant_a,
+    operator_token_tenant_a,
+    viewer_token_tenant_a,
+    check_in_controller_token_tenant_a,
+    superadmin_token,
+    admin_api_key_factory,
+):
+    _, key = admin_api_key_factory(["humans:read", "humans:write"])
+    for caller in (
+        headers,
+        auth(operator_token_tenant_a),
+        auth(viewer_token_tenant_a),
+        auth(check_in_controller_token_tenant_a),
+        {**auth(superadmin_token), "X-Tenant-Id": str(tenant_a.id)},
+        auth(key),
+    ):
         assert client.get(EXPORT, headers=caller).status_code == 403

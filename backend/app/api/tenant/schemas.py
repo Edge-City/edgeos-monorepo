@@ -2,6 +2,7 @@ import re
 import uuid
 from datetime import datetime
 from typing import Self
+from urllib.parse import urlsplit
 
 from pydantic import EmailStr, HttpUrl, field_validator, model_validator
 from sqlmodel import Field, SQLModel
@@ -160,9 +161,11 @@ class TenantUpdate(SQLModel):
     @field_validator("consent_terms_url")
     @classmethod
     def validate_terms_url(cls, value: str | None) -> str | None:
-        if value is not None and HttpUrl(value).scheme != "https":
-            raise ValueError("consent_terms_url must use HTTPS")
-        return value
+        if value is None:
+            return None
+        if not value.lower().startswith("https://") or not urlsplit(value).hostname:
+            raise ValueError("consent_terms_url must use HTTPS with a hostname")
+        return str(HttpUrl(value))
 
     @model_validator(mode="after")
     def validate_custom_domain(self) -> Self:
