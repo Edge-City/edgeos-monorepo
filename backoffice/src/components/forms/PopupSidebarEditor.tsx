@@ -518,7 +518,7 @@ export function PopupSidebarEditor({
             type="button"
             variant="ghost"
             disabled={disabled}
-            onClick={() => onChange(DEFAULT_POPUP_SIDEBAR_CONFIG)}
+            onClick={() => updateConfig(DEFAULT_POPUP_SIDEBAR_CONFIG)}
           >
             Use default navigation
           </Button>

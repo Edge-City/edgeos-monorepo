@@ -2,6 +2,7 @@ import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Response
+from fastapi.responses import RedirectResponse
 from sqlmodel import select
 
 from app.api.human.schemas import AuthenticatedHuman
@@ -28,6 +29,7 @@ from app.core.dependencies.users import (
     SessionDep,
     TenantSession,
     get_admin_jwt_only,
+    require_active_tenant,
 )
 from app.core.rate_limit import RateLimit
 from app.core.security import TokenPayload, get_token_payload
@@ -128,6 +130,27 @@ def set_popup_app(
     db.add(link)
     db.commit()
     return app_public(popup, app, link.enabled)
+
+
+@router.get(
+    "/auth/human/third-party/sso/sign-in/{tenant_id}/{app_id}", response_model=str
+)
+def get_sso_sign_in(
+    tenant_id: uuid.UUID, app_id: uuid.UUID, db: SessionDep, navigate: bool = False
+) -> str | RedirectResponse:
+    """Public email recovery works even when the portal session or popup is gone."""
+    require_active_tenant(db, tenant_id)
+    app = db.exec(
+        select(ThirdPartyApps).where(
+            ThirdPartyApps.id == app_id,
+            ThirdPartyApps.tenant_id == tenant_id,
+            ThirdPartyApps.revoked_at.is_(None),
+        )
+    ).first()
+    if not app:
+        raise HTTPException(status_code=404, detail="App not available")
+    url = service.email_sign_in_url(app)
+    return RedirectResponse(url, status_code=303) if navigate else url
 
 
 @router.get(

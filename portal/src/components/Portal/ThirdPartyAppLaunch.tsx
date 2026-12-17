@@ -4,28 +4,30 @@ import Link from "next/link"
 import { useParams, useSearchParams } from "next/navigation"
 import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { ApiError, ThirdPartySsoService } from "@/client"
+import { OpenAPI, ThirdPartySsoService } from "@/client"
 import { Button } from "@/components/ui/button"
 import { Loader } from "@/components/ui/Loader"
-import { sidebarApps } from "@/lib/sidebar-apps"
-import { useCityProvider } from "@/providers/cityProvider"
+import { useTenant } from "@/providers/tenantProvider"
 import "@/lib/api-client"
 
-function AppSignIn({ appId, slug }: { appId: string; slug: string }) {
+function AppSignIn({ appId }: { appId: string }) {
   const { t } = useTranslation()
-  const city = useCityProvider().getCity()
-  if (city?.slug !== slug) return null
-  const app = sidebarApps(city.sidebar_config).find(
-    (link) => link.app_id === appId,
-  )
-  if (!app) return null
+  const { tenantId } = useTenant()
+  const [url, setUrl] = useState<string>()
+  useEffect(() => {
+    if (!tenantId) return
+    const request = ThirdPartySsoService.getSsoSignIn({ tenantId, appId })
+    request.then(setUrl).catch(() => {
+      // The link itself can resolve the registration if the API was offline.
+    })
+    return () => request.cancel()
+  }, [tenantId, appId])
+  if (!tenantId) return null
+  const recovery = `${OpenAPI.BASE}/api/v1/auth/human/third-party/sso/sign-in/${encodeURIComponent(tenantId)}/${encodeURIComponent(appId)}?navigate=true`
   return (
     <Button asChild>
-      <a href={app.url} rel="noreferrer">
-        {t("sso.signIn", {
-          defaultValue: "Sign in to {{app}} with email",
-          app: app.label,
-        })}
+      <a href={url ?? recovery} rel="noreferrer">
+        {t("sso.email", { defaultValue: "Sign in with email" })}
       </a>
     </Button>
   )
@@ -86,14 +88,9 @@ export function ThirdPartyAppLaunch({
       .then((url) => {
         if (active) window.location.replace(url)
       })
-      .catch((err: unknown) => {
-        if (active) {
-          // Don't log error bodies/URLs: they can include transaction values.
-          if (err instanceof ApiError && err.status === 401) {
-            localStorage.removeItem("token")
-            window.location.reload() // Existing Authentication handles returnTo.
-          } else setError(true)
-        }
+      .catch(() => {
+        // Authentication handles login before mount. A second 401 must not loop.
+        if (active) setError(true)
       })
     return () => {
       active = false
@@ -107,9 +104,8 @@ export function ThirdPartyAppLaunch({
           <h1 className="text-xl font-semibold">
             {t("sso.errorTitle", { defaultValue: "Could not open the app" })}
           </h1>
-          {sidebar ? (
-            <AppSignIn appId={appId} slug={popupSlug} />
-          ) : (
+          <AppSignIn key={appId} appId={appId} />
+          {!sidebar && (
             <p className="text-sm text-muted-foreground">
               {t("sso.errorDescription", {
                 defaultValue:

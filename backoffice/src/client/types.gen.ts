@@ -11904,6 +11904,14 @@ export type ThirdPartySsoSetPopupAppData = {
 
 export type ThirdPartySsoSetPopupAppResponse = (PopupAppPublic);
 
+export type ThirdPartySsoGetSsoSignInData = {
+    appId: string;
+    navigate?: boolean;
+    tenantId: string;
+};
+
+export type ThirdPartySsoGetSsoSignInResponse = (string);
+
 export type ThirdPartySsoGetSsoLaunchData = {
     appId: string;
     sidebar?: boolean;

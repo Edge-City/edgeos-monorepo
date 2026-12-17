@@ -16,6 +16,7 @@ from app.api.third_party_sso.models import (
 )
 from app.api.third_party_sso.service import code_hash, pkce_challenge
 from app.core.config import settings
+from app.core.security import decode_access_token
 
 EXCHANGE = "/api/v1/auth/human/third-party/sso/handoff"
 ORIGIN = "https://partner.example"
@@ -70,6 +71,60 @@ def exchange(client, setup_sso, sidebar):
             "popup_id": str(popup.id),
         },
     }
+
+
+def test_sidebar_profile_only_and_not_rescued_by_home(client, db, setup_sso, exchange):
+    _, popup, app, _, _ = setup_sso
+    assert "portal:applications:read" in app.allowed_token_scopes
+    row = db.get(ThirdPartyAuthorizationCodes, code_hash(exchange["json"]["code"]))
+    assert row.scopes == ["portal:profile:read"]
+    pair = client.post(EXCHANGE, **exchange).json()
+    assert decode_access_token(pair["access_token"]).scopes == ["portal:profile:read"]
+    popup.custom_home_enabled = True
+    popup.sidebar_config = {}
+    db.add(popup)
+    db.commit()
+    auth = {"Authorization": "Bearer " + pair["access_token"]}
+    assert client.get("/api/v1/humans/me", headers=auth).status_code == 401
+    assert (
+        client.post(
+            "/api/v1/auth/human/third-party/refresh",
+            headers=exchange["headers"],
+            json={"refresh_token": pair["refresh_token"]},
+        ).status_code
+        == 401
+    )
+
+
+def test_public_email_recovery_is_registration_bound(client, db, setup_sso, tenant_b):
+    _, popup, app, _, _ = setup_sso
+    path = "/api/v1/auth/human/third-party/sso/sign-in"
+    url = f"{path}/{popup.tenant_id}/{app.id}"
+    # No navigation entry, authorization bearer, or popup slug.
+    assert client.get(url).json() == ORIGIN + "/?signin=edgeos"
+    link = client.get(url + "?navigate=true", follow_redirects=False)
+    assert link.status_code == 303
+    assert link.headers["location"] == ORIGIN + "/?signin=edgeos"
+    assert link.headers["cache-control"] == "no-store"
+    assert client.get(f"{path}/{tenant_b.id}/{app.id}").status_code == 404
+    app.sso_start_url = "https://other.example/start"
+    db.add(app)
+    db.commit()
+    assert client.get(url).status_code == 404
+
+
+def test_sso_errors_and_limits_are_not_cached(client, sidebar, exchange):
+    path, _ = sidebar
+    unauthorized = client.get(path + "/launch?sidebar=true")
+    invalid = client.post(EXCHANGE, json={})
+    with patch("app.core.rate_limit.get_redis") as redis:
+        redis.return_value.get.return_value = 60
+        redis.return_value.ttl.return_value = 9
+        limited = client.post(EXCHANGE, **exchange)
+    assert limited.headers["retry-after"] == "9"
+    for response, status in [(unauthorized, 401), (invalid, 422), (limited, 429)]:
+        assert response.status_code == status
+        assert response.headers["cache-control"] == "no-store"
 
 
 def test_single_use_identity_and_disconnect(client, db, setup_sso, exchange):
