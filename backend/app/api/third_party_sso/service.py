@@ -78,7 +78,7 @@ def _origin(url: str) -> str:
 def sidebar_enabled(popup: Popups, app: ThirdPartyApps) -> bool:
     """Only a marked link on the registered HTTPS origin can opt in."""
     links = (popup.sidebar_config or {}).get("app_links")
-    if not isinstance(links, list):
+    if not popup.visible_in_portal or not isinstance(links, list):
         return False
     origin = _origin(app.sso_redirect_uri)
     return (

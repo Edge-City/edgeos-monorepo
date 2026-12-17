@@ -1,3 +1,4 @@
+import { ExternalLink } from "lucide-react"
 import { usePathname, useRouter } from "next/navigation"
 import { useCallback } from "react"
 import { useTranslation } from "react-i18next"
@@ -296,14 +297,25 @@ const ResourcesMenu = () => {
               <SidebarMenu>
                 {apps.map((app) => (
                   <SidebarMenuItem key={app.app_id}>
-                    <SidebarMenuButton asChild tooltip={app.label}>
+                    <SidebarMenuButton
+                      asChild
+                      className="py-5"
+                      tooltip={app.label}
+                    >
                       <a
+                        aria-label={app.label}
                         href={`/portal/${encodeURIComponent(city.slug)}/apps/${app.app_id}/launch?sidebar=1`}
                         target="_blank"
                         rel="noopener noreferrer"
                         onClick={() => setOpenMobile(false)}
                       >
-                        <span>{app.label}</span>
+                        <ExternalLink
+                          aria-hidden="true"
+                          className="mr-2 size-4"
+                        />
+                        <span className="group-data-[collapsible=icon]:hidden">
+                          {app.label}
+                        </span>
                       </a>
                     </SidebarMenuButton>
                   </SidebarMenuItem>

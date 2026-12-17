@@ -3,7 +3,8 @@
 import secrets
 import uuid
 from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
+from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
@@ -143,11 +144,16 @@ def test_no_portal_session(client, sidebar):
     assert response.status_code == 401
 
 
-@pytest.mark.parametrize("change", ["missing", "callback", "start", "disabled"])
+@pytest.mark.parametrize(
+    "change", ["missing", "callback", "start", "disabled", "hidden"]
+)
 def test_registration_required(client, db, setup_sso, sidebar, change):
     _, popup, app, _, _ = setup_sso
     path, auth = sidebar
-    if change == "missing":
+    if change == "hidden":
+        popup.visible_in_portal = False
+        db.add(popup)
+    elif change == "missing":
         popup.sidebar_config = {"layout": []}
         db.add(popup)
     elif change == "disabled":
@@ -173,10 +179,9 @@ def long_ttl(monkeypatch):
 def test_expiry_cap_and_expired_code(client, db, exchange):
     row = db.get(ThirdPartyAuthorizationCodes, code_hash(exchange["json"]["code"]))
     assert row.expires_at <= row.created_at + timedelta(seconds=60)
-    row.expires_at = datetime.now(UTC) - timedelta(seconds=1)
-    db.add(row)
-    db.commit()
-    assert client.post(EXCHANGE, **exchange).status_code == 400
+    with patch("app.api.third_party_sso.service.datetime", wraps=datetime) as clock:
+        clock.now.return_value = row.expires_at
+        assert client.post(EXCHANGE, **exchange).status_code == 400
 
 
 def test_signed_record_and_no_downgrade(client, db, exchange):
