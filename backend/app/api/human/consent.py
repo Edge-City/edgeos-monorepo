@@ -4,12 +4,13 @@ import uuid
 from datetime import UTC, datetime
 
 from fastapi import HTTPException
-from sqlmodel import Session, select
+from sqlmodel import Session, func, select
 
 from app.api.human.models import Humans
 from app.api.human.schemas import ConsentPublic, ConsentUpdate, UpdatesOptIn
 from app.api.tenant.models import Tenants
 from app.services.subscriber_lookup import SubscriberLookup
+from app.utils.email import normalize_email
 from app.utils.tabular_export import safe_tabular_cell
 
 
@@ -17,18 +18,21 @@ def consent_status(
     human: Humans, tenant: Tenants, lookup: SubscriberLookup
 ) -> ConsentPublic:
     version = tenant.consent_terms_version
-    choice = human.updates_opt_in or UpdatesOptIn.NOT_ASKED
+    email = normalize_email(human.email)
+    choice = UpdatesOptIn.NOT_ASKED
+    if human.updates_opt_in_email == email and human.updates_opt_in is not None:
+        choice = human.updates_opt_in
+    asked = choice != UpdatesOptIn.NOT_ASKED
     return ConsentPublic(
         terms_version=version,
         terms_url=tenant.consent_terms_url,
         terms_accepted_version=human.terms_accepted_version,
         terms_accepted_at=human.terms_accepted_at,
         updates_opt_in=choice,
-        updates_opt_in_at=human.updates_opt_in_at,
-        updates_opt_in_source=human.updates_opt_in_source,
+        updates_opt_in_at=human.updates_opt_in_at if asked else None,
+        updates_opt_in_source=human.updates_opt_in_source if asked else None,
         needs_terms=version is not None and version != human.terms_accepted_version,
-        ask_updates=choice == UpdatesOptIn.NOT_ASKED
-        and lookup.is_subscribed(human.tenant_id, human.email) is not True,
+        ask_updates=not asked and lookup.is_subscribed(human.tenant_id, email) is not True,
     )
 
 
@@ -55,7 +59,11 @@ def record_consent(
         human.terms_accepted_at = now
     if data.updates_opt_in is not None:
         choice = UpdatesOptIn.YES if data.updates_opt_in else UpdatesOptIn.NO
-        if human.updates_opt_in != choice:
+        email = normalize_email(human.email)
+        if len(email) > 255:
+            raise HTTPException(422, detail={"code": "email_too_long"})
+        if human.updates_opt_in != choice or human.updates_opt_in_email != email:
+            human.updates_opt_in_email = email
             human.updates_opt_in = choice
             human.updates_opt_in_at = now
             human.updates_opt_in_source = "portal_terms_prompt"
@@ -76,7 +84,11 @@ def updates_csv(db: Session, tenant_id: uuid.UUID) -> str:
     )
     rows = db.exec(
         select(*columns)
-        .where(Humans.tenant_id == tenant_id, Humans.updates_opt_in == UpdatesOptIn.YES)
+        .where(
+            Humans.tenant_id == tenant_id,
+            Humans.updates_opt_in == UpdatesOptIn.YES,
+            Humans.updates_opt_in_email == func.lower(func.trim(Humans.email)),
+        )
         .order_by(Humans.email)
     )
     output = io.StringIO()
