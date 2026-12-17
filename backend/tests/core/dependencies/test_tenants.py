@@ -56,6 +56,8 @@ def _make_tenant(tenant_id: uuid.UUID = _TENANT_A_ID) -> MagicMock:
     t.ga_measurement_id = None
     t.help_enabled = False
     t.help_email = None
+    t.consent_terms_version = None
+    t.consent_terms_url = None
     t.active_popup_slug = None  # computed projection — not a DB column
     t.third_party_key_prefix = None  # third-party OTP display fragment
     return t

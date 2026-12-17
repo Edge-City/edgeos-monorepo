@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING
 from sqlalchemy import (
     Boolean,
     DateTime,
+    Enum,
     Index,
     Numeric,
     String,
@@ -17,7 +18,7 @@ from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
 from sqlmodel import Column, Field, Relationship, SQLModel
 
 from app.api.group.models import GroupLeaders, GroupMembers
-from app.api.human.schemas import HumanBase
+from app.api.human.schemas import HumanBase, UpdatesOptIn
 from app.api.shared.enums import HumanRating
 from app.api.shared.models import CommentMixin
 from app.utils.email import register_email_normalization
@@ -48,6 +49,23 @@ class Humans(HumanBase, table=True):
             primary_key=True,
         ),
     )
+
+    terms_accepted_version: str | None = Field(default=None, max_length=64)
+    terms_accepted_at: datetime | None = Field(
+        default=None, sa_column=Column(DateTime(timezone=True))
+    )
+    updates_opt_in: UpdatesOptIn | None = Field(
+        default=UpdatesOptIn.NOT_ASKED,
+        sa_column=Column(
+            Enum(UpdatesOptIn, name="updates_opt_in", values_callable=list),
+            nullable=True,
+            server_default="not_asked",
+        ),
+    )
+    updates_opt_in_at: datetime | None = Field(
+        default=None, sa_column=Column(DateTime(timezone=True))
+    )
+    updates_opt_in_source: str | None = Field(default=None, max_length=64)
 
     # Public profile share link (SIM-108). The token is opaque, generated on
     # first read and regenerable; sharing is off until the human opts in.
