@@ -3,7 +3,8 @@ import uuid
 from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, HTTPException, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Response, status
+from sqlmodel import select
 
 from app.api.api_key import crud as api_key_crud
 from app.api.api_key.schemas import ApiKeyPublic
@@ -16,13 +17,15 @@ from app.api.badge.schemas import (
     PublicProfileSettings,
     PublicProfileSettingsUpdate,
 )
-from app.api.human import crud
+from app.api.human import consent, crud
 from app.api.human.activity_crud import build_human_activity, note_log_to_item
 from app.api.human.activity_schemas import HumanActivityCreate, HumanActivityItem
 from app.api.human.crud import HardDeleteSummary
-from app.api.human.models import HumanComment
+from app.api.human.models import HumanComment, Humans
 from app.api.human.privacy import public_display_name
 from app.api.human.schemas import (
+    ConsentPublic,
+    ConsentUpdate,
     HumanCommentCreate,
     HumanCommentPublic,
     HumanCommentUpdate,
@@ -31,6 +34,7 @@ from app.api.human.schemas import (
     HumanDirectorySettingsUpdate,
     HumanEnrichmentFactCreate,
     HumanEnrichmentFactPublic,
+    HumanMe,
     HumanPortalPublic,
     HumanProfileStats,
     HumanProfileUpdate,
@@ -41,6 +45,7 @@ from app.api.human.schemas import (
 )
 from app.api.shared.enums import HumanRating, UserRole
 from app.api.shared.response import ListModel, PaginationLimit, PaginationSkip, Paging
+from app.api.tenant.models import Tenants
 from app.core.dependencies.tenants import PublicTenant
 from app.core.dependencies.users import (
     AdminOrApiKey_HumansRead,
@@ -61,6 +66,7 @@ from app.core.dependencies.users import (
 from app.core.rate_limit import RateLimit
 from app.core.security import TokenPayload, get_token_payload
 from app.services.email_helpers import send_application_status_email
+from app.services.subscriber_lookup import SubscriberLookup, get_subscriber_lookup
 
 router = APIRouter(prefix="/humans", tags=["humans"])
 
@@ -167,14 +173,60 @@ async def create_human(
 
 @router.get(
     "/me",
-    response_model=HumanSelfPublic,
+    response_model=HumanMe,
     summary="Get your profile",
     dependencies=[needs("portal:profile:read")],
 )
 def get_current_human_info(
     current_user: CurrentHuman,
-) -> HumanSelfPublic:
-    return HumanSelfPublic.model_validate(current_user.model_dump())
+    db: HumanTenantSession,
+    main_db: SessionDep,
+    lookup: Annotated[SubscriberLookup, Depends(get_subscriber_lookup)],
+) -> HumanMe:
+    tenant = main_db.get_one(Tenants, current_user.tenant_id)
+    human = db.get_one(Humans, current_user.id)
+    return HumanMe(
+        **HumanSelfPublic.model_validate(human).model_dump(),
+        consent=consent.consent_status(human, tenant, lookup),
+    )
+
+
+@router.post("/me/consent", dependencies=[needs("portal:profile:write")])
+def submit_consent(
+    data: ConsentUpdate,
+    current_user: CurrentHuman,
+    db: HumanTenantSession,
+    main_db: SessionDep,
+    token: Annotated[TokenPayload, Depends(get_token_payload)],
+    lookup: Annotated[SubscriberLookup, Depends(get_subscriber_lookup)],
+) -> ConsentPublic:
+    if token.issued_via != "portal" or token.via_api_key:
+        raise HTTPException(status_code=403)
+    # Tenant roles cannot read tenants. Hold the version stable until commit.
+    tenant = main_db.exec(
+        select(Tenants)
+        .where(Tenants.id == current_user.tenant_id)
+        .with_for_update(read=True)
+    ).one()
+    return consent.record_consent(db, current_user.id, tenant, data, lookup)
+
+
+@router.get(
+    "/updates-opt-in/export",
+    response_class=Response,
+    responses={200: {"content": {"text/csv": {"schema": {"type": "string"}}}}},
+)
+def export_updates_opt_in(current_user: CurrentAdmin, db: TenantSession) -> Response:
+    if current_user.role != UserRole.ADMIN or current_user.tenant_id is None:
+        raise HTTPException(status_code=403)
+    return Response(
+        consent.updates_csv(db, current_user.tenant_id),
+        media_type="text/csv",
+        headers={
+            "Content-Disposition": 'attachment; filename="updates-opt-in.csv"',
+            "Cache-Control": "no-store",
+        },
+    )
 
 
 @router.get(
