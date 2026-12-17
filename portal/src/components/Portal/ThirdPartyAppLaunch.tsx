@@ -4,7 +4,7 @@ import Link from "next/link"
 import { useParams, useSearchParams } from "next/navigation"
 import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { OpenAPI, ThirdPartySsoService } from "@/client"
+import { ApiError, OpenAPI, ThirdPartySsoService } from "@/client"
 import { Button } from "@/components/ui/button"
 import { Loader } from "@/components/ui/Loader"
 import { useTenant } from "@/providers/tenantProvider"
@@ -13,20 +13,34 @@ import "@/lib/api-client"
 function AppSignIn({ appId }: { appId: string }) {
   const { t } = useTranslation()
   const { tenantId } = useTenant()
-  const [url, setUrl] = useState<string>()
+  const [url, setUrl] = useState<string | null>()
   useEffect(() => {
     if (!tenantId) return
     const request = ThirdPartySsoService.getSsoSignIn({ tenantId, appId })
-    request.then(setUrl).catch(() => {
-      // The link itself can resolve the registration if the API was offline.
+    request.then(setUrl).catch((error) => {
+      if (request.isCancelled) return
+      // Only retry via navigation if the registration might still be valid.
+      setUrl(
+        error instanceof ApiError && error.status === 404
+          ? null
+          : `${OpenAPI.BASE}/api/v1/auth/human/third-party/sso/sign-in/${encodeURIComponent(tenantId)}/${encodeURIComponent(appId)}?navigate=true`,
+      )
     })
     return () => request.cancel()
   }, [tenantId, appId])
-  if (!tenantId) return null
-  const recovery = `${OpenAPI.BASE}/api/v1/auth/human/third-party/sso/sign-in/${encodeURIComponent(tenantId)}/${encodeURIComponent(appId)}?navigate=true`
+  if (!tenantId || url === undefined) return null
+  if (url === null) {
+    return (
+      <p className="text-sm text-muted-foreground">
+        {t("sso.emailUnavailable", {
+          defaultValue: "Email sign-in is unavailable for this app.",
+        })}
+      </p>
+    )
+  }
   return (
     <Button asChild>
-      <a href={url ?? recovery} rel="noreferrer">
+      <a href={url} rel="noreferrer">
         {t("sso.email", { defaultValue: "Sign in with email" })}
       </a>
     </Button>
