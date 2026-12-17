@@ -10,6 +10,7 @@ from sqlmodel import Session
 
 from app.core.config import settings
 from app.core.db import engine
+from app.utils.email import normalize_email
 
 # ---------------------------------------------------------------------------
 # Scope type definitions
@@ -169,6 +170,8 @@ class TokenPayload(BaseModel):
     exp: datetime
     iat: datetime | None = None
     scanner_session: bool = False
+    # Present only on portal sessions issued after human OTP verification.
+    verified_email: str | None = None
     token_type: str | None = None
     api_key_id: str | None = None
     # True when this payload was synthesised from an API key rather than a
@@ -314,6 +317,7 @@ def create_access_token(
     issued_by_app_id: uuid.UUID | None = None,
     third_party_grant_id: uuid.UUID | None = None,
     scanner_session: bool = False,
+    verified_email: str | None = None,
 ) -> str:
     """Mint a signed JWT.
 
@@ -341,6 +345,8 @@ def create_access_token(
         to_encode["iat"] = issued_at
     if scanner_session:
         to_encode["scanner_session"] = True
+    if verified_email is not None:
+        to_encode["verified_email"] = normalize_email(verified_email)
     if issued_via != "portal":
         to_encode["issued_via"] = issued_via
     if scopes:
@@ -396,6 +402,7 @@ def decode_access_token(token: str) -> TokenPayload:
             exp=payload["exp"],
             iat=payload.get("iat"),
             scanner_session=payload.get("scanner_session", False),
+            verified_email=payload.get("verified_email"),
             token_type=token_type,
             issued_via=issued_via,
             scopes=raw_scopes,  # type: ignore[arg-type]

@@ -175,7 +175,9 @@ async def human_authenticate(
         code=request.code,
     )
 
-    access_token = create_access_token(subject=human.id, token_type="human")
+    access_token = create_access_token(
+        subject=human.id, token_type="human", verified_email=request.email
+    )
     logger.info("Human authenticated: {}", recipient_ref(human.email))
 
     return Token(access_token=access_token)

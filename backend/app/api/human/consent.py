@@ -42,6 +42,7 @@ def record_consent(
     tenant: Tenants,
     data: ConsentUpdate,
     lookup: SubscriberLookup,
+    verified_email: str | None,
 ) -> ConsentPublic:
     if tenant.consent_terms_version is None:
         raise HTTPException(409, detail={"code": "terms_not_configured"})
@@ -54,12 +55,11 @@ def record_consent(
         .with_for_update()
     ).one()
     now = datetime.now(UTC)
-    if human.terms_accepted_version != data.terms_version:
-        human.terms_accepted_version = data.terms_version
-        human.terms_accepted_at = now
     if data.updates_opt_in is not None:
-        choice = UpdatesOptIn.YES if data.updates_opt_in else UpdatesOptIn.NO
         email = normalize_email(human.email)
+        if verified_email is None or verified_email != email:
+            raise HTTPException(409, detail={"code": "reauth_required"})
+        choice = UpdatesOptIn.YES if data.updates_opt_in else UpdatesOptIn.NO
         if len(email) > 255:
             raise HTTPException(422, detail={"code": "email_too_long"})
         if human.updates_opt_in != choice or human.updates_opt_in_email != email:
@@ -67,6 +67,9 @@ def record_consent(
             human.updates_opt_in = choice
             human.updates_opt_in_at = now
             human.updates_opt_in_source = "portal_terms_prompt"
+    if human.terms_accepted_version != data.terms_version:
+        human.terms_accepted_version = data.terms_version
+        human.terms_accepted_at = now
     result = consent_status(human, tenant, lookup)
     db.commit()
     return result

@@ -63,6 +63,7 @@ from app.core.dependencies.users import (
     UserOrApiKey_HumansRead,
     UserOrApiKeySession_HumansRead,
     needs,
+    require_active_tenant,
     require_human_scope,
 )
 from app.core.rate_limit import RateLimit
@@ -214,7 +215,10 @@ def submit_consent(
         .where(Tenants.id == current_user.tenant_id)
         .with_for_update(read=True)
     ).one()
-    return consent.record_consent(db, current_user.id, tenant, data, lookup)
+    require_active_tenant(db, tenant.id)
+    return consent.record_consent(
+        db, current_user.id, tenant, data, lookup, token.verified_email
+    )
 
 
 @router.get(
