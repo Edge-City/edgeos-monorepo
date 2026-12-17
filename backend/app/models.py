@@ -33,6 +33,7 @@ from app.api.application.schemas import (
     ApplicationSnapshotPublic,
     ApplicationUpdate,
 )
+from app.api.application_evidence.models import ApplicationEvidence
 from app.api.application_review.models import ApplicationReviews
 from app.api.application_review.schemas import (
     ApplicationReviewCreate,
@@ -380,6 +381,7 @@ __all__ = [
     "PopupReviewerCreate",
     "PopupReviewerPublic",
     "PopupReviewerUpdate",
+    "ApplicationEvidence",
     "ApplicationReviews",
     "ApplicationReviewCreate",
     "ApplicationReviewPublic",

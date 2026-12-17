@@ -265,6 +265,13 @@ const openapi = {
         responses: { "200": { content: { "application/json": {} } } },
       },
     },
+    "/api/v1/applications/{application_id}/ai-evidence": {
+      get: {
+        operationId: "application-evidence-get_application_evidence",
+        tags: ["application-evidence"],
+        responses: { "200": { content: { "application/json": {} } } },
+      },
+    },
     "/api/v1/ai-conversations": {
       get: {
         operationId: "list_ai_conversations",
@@ -439,6 +446,9 @@ describe("EdgeOSOperationCatalog", () => {
       },
     })
     await expect(catalog.get("login")).rejects.toMatchObject({ status: 404 })
+    await expect(
+      catalog.get("application-evidence-get_application_evidence"),
+    ).rejects.toMatchObject({ status: 404 })
     await expect(catalog.get("list_ai_conversations")).rejects.toMatchObject({
       status: 404,
     })
