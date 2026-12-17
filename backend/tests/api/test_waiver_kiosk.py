@@ -13,6 +13,7 @@ from app.api.shared.enums import UserRole
 from app.api.user.models import Users
 from app.api.waiver import kiosk
 from app.api.waiver.kiosk_models import WaiverKioskGrant, WaiverKioskSession
+from app.api.waiver.models import WaiverAuditEvent
 from app.core.security import create_access_token, decode_access_token
 from app.services.email.service import EmailService
 from tests._flow_helpers import provision_default_flow
@@ -312,7 +313,8 @@ def test_kiosk_grant_is_single_use_and_never_reopens_selection(
     assert len(signatures) == 1 and signatures[0].signer_user_id == scanner_id
     bucket, mail = waiver_io
     assert bucket.uploads == 1
-    mail.assert_not_called()
+    mail.assert_awaited_once()
+    assert mail.await_args.kwargs == {"email": attendee.email, "confirmation": True}
     stored = db.exec(
         select(WaiverKioskGrant).where(WaiverKioskGrant.attendee_id == attendee.id)
     ).one()
@@ -513,6 +515,39 @@ def test_kiosk_dob_mismatches_consume_only_that_grant(
     assert _unlock(client, path, headers).status_code == 200
     fresh = _handoff(client, path, headers, version, attendee)
     assert client.post(url, headers=fresh, json=right).status_code == 201
+
+
+@pytest.mark.parametrize("outcome", ["sent", "failed", "no_email"])
+def test_kiosk_confirmation_after_commit(client, db, setup_kiosk, waiver_io, outcome):
+    path, session, version, attendee, _, scanner_id = setup_kiosk
+    attendee.email = None if outcome == "no_email" else "door@example.com"
+    db.commit()
+    _, mail = waiver_io
+    if outcome == "failed":
+        mail.side_effect = OSError("SMTP unavailable")
+    grant = _handoff(client, path, _auth(session["token"]), version, attendee)
+    url = f"{path}/kiosk/{attendee.id}/sign"
+    body = _signing_body(version, _participant(attendee))
+    response = client.post(url, headers=grant, json=body)
+    assert response.status_code == 201, response.text
+    assert response.json()["status"] == "signed"
+    assert client.post(url, headers=grant, json=body).status_code == 401
+    if outcome == "no_email":
+        mail.assert_not_called()
+    else:
+        mail.assert_awaited_once()
+        assert mail.await_args.kwargs == {
+            "email": "door@example.com",
+            "confirmation": True,
+        }
+    event = db.exec(
+        select(WaiverAuditEvent).where(
+            WaiverAuditEvent.entity_id == response.json()["id"],
+            WaiverAuditEvent.event == "confirmation_delivery",
+        )
+    ).one()
+    assert event.actor_user_id == scanner_id
+    assert event.event_metadata == {"outcome": outcome}
 
 
 def test_fresh_kiosk_grant_never_returns_a_voided_receipt(

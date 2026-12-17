@@ -14,7 +14,8 @@ from fastapi.responses import StreamingResponse
 from loguru import logger
 from python_multipart.exceptions import MultipartParseError
 from sqlalchemy import or_
-from sqlalchemy.exc import IntegrityError, SQLAlchemyError
+from sqlalchemy.engine import Engine
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, col, select
 from starlette.datastructures import UploadFile
 from starlette.formparsers import MultiPartException, MultiPartParser
@@ -403,10 +404,9 @@ def _sign_portal(
     actor: WaiverActor,
     body: WaiverPortalSign,
     email: str,
-) -> tuple[WaiverSignatureSummary, bool, Popups]:
+) -> tuple[WaiverSignatureSummary, bool]:
     popup = crud.get_popup(db, tenant_id, slug=slug, lock=True)
-    result, created = _commit_signature(db, popup, actor, body, email=email)
-    return result, created, popup
+    return _commit_signature(db, popup, actor, body, email=email)
 
 
 @portal.post("/{popup_slug}/sign", status_code=201)
@@ -417,36 +417,58 @@ async def sign_my_waiver(
     db: SessionDep,
     human: CurrentHuman,
 ) -> WaiverSignatureSummary:
-    result, created, popup = await run_in_threadpool(
+    tenant_id, human_id, email = human.tenant_id, human.id, human.email
+    result, created = await run_in_threadpool(
         _sign_portal,
         db,
         popup_slug,
-        human.tenant_id,
-        _actor(request, human_id=human.id),
+        tenant_id,
+        _actor(request, human_id=human_id),
         body,
-        human.email,
+        email,
     )
     if created:
-        delivered = await _deliver_waiver_notice(
-            db, popup, email=human.email, confirmation=True
+        await _confirm_signature(
+            db.get_bind().engine,
+            tenant_id,
+            result,
+            WaiverActor(human_id=human_id),
+            email,
         )
-        try:
+    return result
+
+
+async def _confirm_signature(
+    engine: Engine,
+    tenant_id: UUID,
+    result: WaiverSignatureSummary,
+    actor: WaiverActor,
+    email: str | None,
+) -> None:
+    # Kiosk delivery runs after the response, outside the request session.
+    try:
+        with Session(engine) as db:
+            popup = crud.get_popup(
+                db, tenant_id, popup_id=result.popup_id, enabled=False
+            )
+            outcome = "no_email"
+            if email:
+                delivered = await _deliver_waiver_notice(
+                    db, popup, email=email, confirmation=True
+                )
+                outcome = "sent" if delivered else "failed"
             crud.audit(
                 db,
                 popup,
-                WaiverActor(human_id=human.id),
+                actor,
                 "signature",
                 result.id,
                 "confirmation_delivery",
-                outcome="sent" if delivered else "failed",
+                outcome=outcome,
             )
             db.commit()
-        except SQLAlchemyError:
-            db.rollback()
-            logger.warning(
-                "Could not record waiver confirmation outcome: {}", result.id
-            )
-    return result
+    except Exception as exc:
+        logger.warning("Waiver confirmation unavailable ({})", type(exc).__name__)
 
 
 async def _deliver_waiver_notice(
