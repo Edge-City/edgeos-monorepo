@@ -190,6 +190,22 @@ describe("ConsentGate", () => {
     expect(screen.queryByRole("dialog")).toBeNull()
   })
 
+  it("on reauth_required shows the sign-in message and keeps Sign out", async () => {
+    const { ApiError } = await import("@/client")
+    mocks.record.mockRejectedValue(
+      new (ApiError as unknown as new (s: number, b: unknown) => Error)(409, {
+        detail: { code: "reauth_required" },
+      }),
+    )
+    setup(consent())
+    fireEvent.click(terms())
+    fireEvent.click(cont())
+    const msg = await screen.findByText("consent.error_reauth")
+    expect(msg.closest('[role="alert"]')).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "consent.sign_out" }))
+    expect(mocks.logout).toHaveBeenCalled()
+  })
+
   it("signs out from the secondary action", () => {
     setup(consent())
     fireEvent.click(screen.getByRole("button", { name: "consent.sign_out" }))

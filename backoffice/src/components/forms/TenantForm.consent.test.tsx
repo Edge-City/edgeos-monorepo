@@ -100,6 +100,17 @@ describe("TenantForm consent fields", () => {
     })
   })
 
+  it("omits unchanged consent fields from the update", async () => {
+    mockUseAuth.mockReturnValue({ isAdmin: true, isSuperadmin: false })
+    const user = userEvent.setup()
+    renderForm()
+    await user.click(screen.getByRole("button", { name: /save changes/i }))
+    await waitFor(() => expect(update).toHaveBeenCalled())
+    const body = update.mock.calls[0][0].requestBody
+    expect(body).not.toHaveProperty("consent_terms_version")
+    expect(body).not.toHaveProperty("consent_terms_url")
+  })
+
   it("blocks saving a non-https link", async () => {
     mockUseAuth.mockReturnValue({ isAdmin: true, isSuperadmin: false })
     const user = userEvent.setup()
