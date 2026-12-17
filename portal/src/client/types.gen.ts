@@ -2563,6 +2563,23 @@ export type CompanionParticipation = {
     owner_email?: (string | null);
 };
 
+export type ConsentPublic = {
+    terms_version: (string | null);
+    terms_url: (string | null);
+    terms_accepted_version: (string | null);
+    terms_accepted_at: (string | null);
+    updates_opt_in: UpdatesOptIn;
+    updates_opt_in_at: (string | null);
+    updates_opt_in_source: (string | null);
+    needs_terms: boolean;
+    ask_updates: boolean;
+};
+
+export type ConsentUpdate = {
+    terms_version: string;
+    updates_opt_in: (boolean | null);
+};
+
 /**
  * sdd/sales-flows task 14.1: HTTP body for the copy-form-to-flow
  * backoffice action. `source_flow_id` omitted copies the popup-shared
@@ -4110,6 +4127,20 @@ export type HumanEnrichmentFactPublic = {
     source_label?: (string | null);
     confidence?: (number | null);
     created_at: string;
+};
+
+export type HumanMe = {
+    id: string;
+    tenant_id: string;
+    email: string;
+    first_name?: (string | null);
+    last_name?: (string | null);
+    telegram?: (string | null);
+    gender?: (string | null);
+    age?: (string | null);
+    residence?: (string | null);
+    picture_url?: (string | null);
+    consent: ConsentPublic;
 };
 
 /**
@@ -7126,6 +7157,8 @@ export type TenantAnonymousPublic = {
     ga_measurement_id?: (string | null);
     help_enabled?: boolean;
     help_email?: (string | null);
+    consent_terms_version?: (string | null);
+    consent_terms_url?: (string | null);
     id: string;
     active_popup_slug?: (string | null);
 };
@@ -7178,6 +7211,8 @@ export type TenantPublic = {
     ga_measurement_id?: (string | null);
     help_enabled?: boolean;
     help_email?: (string | null);
+    consent_terms_version?: (string | null);
+    consent_terms_url?: (string | null);
     id: string;
     meta_capi_configured?: boolean;
     ga_mp_configured?: boolean;
@@ -7203,6 +7238,8 @@ export type TenantSmtpTestResponse = {
 };
 
 export type TenantUpdate = {
+    consent_terms_version?: (string | null);
+    consent_terms_url?: (string | null);
     name?: (string | null);
     sender_email?: (string | null);
     sender_name?: (string | null);
@@ -7552,6 +7589,8 @@ export type TrialVerify = {
     email: string;
     code: string;
 };
+
+export type UpdatesOptIn = 'not_asked' | 'yes' | 'no';
 
 /**
  * Request to login a user.
@@ -10743,13 +10782,25 @@ export type HumansCreateHumanData = {
 
 export type HumansCreateHumanResponse = (HumanPublic);
 
-export type HumansGetCurrentHumanInfoResponse = (HumanSelfPublic);
+export type HumansGetCurrentHumanInfoResponse = (HumanMe);
 
 export type HumansUpdateCurrentHumanData = {
     requestBody: HumanProfileUpdate;
 };
 
 export type HumansUpdateCurrentHumanResponse = (HumanSelfPublic);
+
+export type HumansSubmitConsentData = {
+    requestBody: ConsentUpdate;
+};
+
+export type HumansSubmitConsentResponse = (ConsentPublic);
+
+export type HumansExportUpdatesOptInData = {
+    xTenantId?: (string | null);
+};
+
+export type HumansExportUpdatesOptInResponse = (string);
 
 export type HumansHasCurrentHumanActiveTicketData = {
     popupId: string;

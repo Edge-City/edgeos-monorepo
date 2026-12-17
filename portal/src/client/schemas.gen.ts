@@ -11992,6 +11992,117 @@ export const CompanionParticipationSchema = {
     description: "Response when human is a companion on someone else's application."
 } as const;
 
+export const ConsentPublicSchema = {
+    properties: {
+        terms_version: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Terms Version'
+        },
+        terms_url: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Terms Url'
+        },
+        terms_accepted_version: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Terms Accepted Version'
+        },
+        terms_accepted_at: {
+            anyOf: [
+                {
+                    type: 'string',
+                    format: 'date-time'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Terms Accepted At'
+        },
+        updates_opt_in: {
+            '$ref': '#/components/schemas/UpdatesOptIn'
+        },
+        updates_opt_in_at: {
+            anyOf: [
+                {
+                    type: 'string',
+                    format: 'date-time'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Updates Opt In At'
+        },
+        updates_opt_in_source: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Updates Opt In Source'
+        },
+        needs_terms: {
+            type: 'boolean',
+            title: 'Needs Terms'
+        },
+        ask_updates: {
+            type: 'boolean',
+            title: 'Ask Updates'
+        }
+    },
+    type: 'object',
+    required: ['terms_version', 'terms_url', 'terms_accepted_version', 'terms_accepted_at', 'updates_opt_in', 'updates_opt_in_at', 'updates_opt_in_source', 'needs_terms', 'ask_updates'],
+    title: 'ConsentPublic'
+} as const;
+
+export const ConsentUpdateSchema = {
+    properties: {
+        terms_version: {
+            type: 'string',
+            maxLength: 64,
+            title: 'Terms Version'
+        },
+        updates_opt_in: {
+            anyOf: [
+                {
+                    type: 'boolean'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Updates Opt In'
+        }
+    },
+    type: 'object',
+    required: ['terms_version', 'updates_opt_in'],
+    title: 'ConsentUpdate'
+} as const;
+
 export const CopyFormToFlowRequestSchema = {
     properties: {
         source_flow_id: {
@@ -19420,6 +19531,108 @@ export const HumanEnrichmentFactPublicSchema = {
     type: 'object',
     required: ['id', 'human_id', 'field', 'value', 'source', 'created_at'],
     title: 'HumanEnrichmentFactPublic'
+} as const;
+
+export const HumanMeSchema = {
+    properties: {
+        id: {
+            type: 'string',
+            format: 'uuid',
+            title: 'Id'
+        },
+        tenant_id: {
+            type: 'string',
+            format: 'uuid',
+            title: 'Tenant Id'
+        },
+        email: {
+            type: 'string',
+            title: 'Email'
+        },
+        first_name: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'First Name'
+        },
+        last_name: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Last Name'
+        },
+        telegram: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Telegram'
+        },
+        gender: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Gender'
+        },
+        age: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Age'
+        },
+        residence: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Residence'
+        },
+        picture_url: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Picture Url'
+        },
+        consent: {
+            '$ref': '#/components/schemas/ConsentPublic'
+        }
+    },
+    type: 'object',
+    required: ['id', 'tenant_id', 'email', 'consent'],
+    title: 'HumanMe'
 } as const;
 
 export const HumanPortalPublicSchema = {
@@ -35261,6 +35474,30 @@ export const TenantAnonymousPublicSchema = {
             ],
             title: 'Help Email'
         },
+        consent_terms_version: {
+            anyOf: [
+                {
+                    type: 'string',
+                    maxLength: 64
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Consent Terms Version'
+        },
+        consent_terms_url: {
+            anyOf: [
+                {
+                    type: 'string',
+                    maxLength: 2048
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Consent Terms Url'
+        },
         id: {
             type: 'string',
             format: 'uuid',
@@ -35665,6 +35902,30 @@ export const TenantPublicSchema = {
             ],
             title: 'Help Email'
         },
+        consent_terms_version: {
+            anyOf: [
+                {
+                    type: 'string',
+                    maxLength: 64
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Consent Terms Version'
+        },
+        consent_terms_url: {
+            anyOf: [
+                {
+                    type: 'string',
+                    maxLength: 2048
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Consent Terms Url'
+        },
         id: {
             type: 'string',
             format: 'uuid',
@@ -35824,6 +36085,31 @@ export const TenantSmtpTestResponseSchema = {
 
 export const TenantUpdateSchema = {
     properties: {
+        consent_terms_version: {
+            anyOf: [
+                {
+                    type: 'string',
+                    maxLength: 64,
+                    minLength: 1
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Consent Terms Version'
+        },
+        consent_terms_url: {
+            anyOf: [
+                {
+                    type: 'string',
+                    maxLength: 2048
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Consent Terms Url'
+        },
         name: {
             anyOf: [
                 {
@@ -37566,6 +37852,12 @@ export const TrialVerifySchema = {
     required: ['email', 'code'],
     title: 'TrialVerify',
     description: 'Body for POST /trials/verify — redeem the emailed OTP.'
+} as const;
+
+export const UpdatesOptInSchema = {
+    type: 'string',
+    enum: ['not_asked', 'yes', 'no'],
+    title: 'UpdatesOptIn'
 } as const;
 
 export const UserAuthSchema = {
