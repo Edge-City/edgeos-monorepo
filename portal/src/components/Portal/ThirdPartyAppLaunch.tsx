@@ -7,7 +7,29 @@ import { useTranslation } from "react-i18next"
 import { ApiError, ThirdPartySsoService } from "@/client"
 import { Button } from "@/components/ui/button"
 import { Loader } from "@/components/ui/Loader"
+import { sidebarApps } from "@/lib/sidebar-apps"
+import { useCityProvider } from "@/providers/cityProvider"
 import "@/lib/api-client"
+
+function AppSignIn({ appId, slug }: { appId: string; slug: string }) {
+  const { t } = useTranslation()
+  const city = useCityProvider().getCity()
+  if (city?.slug !== slug) return null
+  const app = sidebarApps(city.sidebar_config).find(
+    (link) => link.app_id === appId,
+  )
+  if (!app) return null
+  return (
+    <Button asChild>
+      <a href={app.url} rel="noreferrer">
+        {t("sso.signIn", {
+          defaultValue: "Sign in to {{app}} with email",
+          app: app.label,
+        })}
+      </a>
+    </Button>
+  )
+}
 
 /** Trusted portal UI performs auth; untrusted custom-home HTML remains scriptless. */
 export function ThirdPartyAppLaunch({
@@ -18,6 +40,7 @@ export function ThirdPartyAppLaunch({
   const { popupSlug, appId } = useParams<{ popupSlug: string; appId: string }>()
   const search = useSearchParams()
   const query = search.toString()
+  const sidebar = search.get("sidebar") === "1"
   const { t } = useTranslation()
   const [error, setError] = useState(false)
   const action = useRef<{ key: string; promise: Promise<string> } | null>(null)
@@ -30,11 +53,15 @@ export function ThirdPartyAppLaunch({
     if (action.current?.key !== key) {
       setError(false)
       const run = async () => {
+        const targetApp = {
+          slug: popupSlug,
+          appId,
+          ...(sidebar && { sidebar: true }),
+        }
         if (authorize) {
           const params = new URLSearchParams(query)
           const response = await ThirdPartySsoService.createSsoCode({
-            slug: popupSlug,
-            appId,
+            ...targetApp,
             requestBody: {
               state: params.get("state") ?? "",
               code_challenge: params.get("code_challenge") ?? "",
@@ -43,15 +70,13 @@ export function ThirdPartyAppLaunch({
           })
           return response.redirect_url
         }
-        const app = await ThirdPartySsoService.getSsoLaunch({
-          slug: popupSlug,
-          appId,
-        })
+        const app = await ThirdPartySsoService.getSsoLaunch(targetApp)
         const target = new URL(app.start_url)
         const callback = new URL(
           `/portal/${encodeURIComponent(popupSlug)}/apps/${encodeURIComponent(appId)}/authorize`,
           window.location.origin,
         )
+        if (sidebar) callback.searchParams.set("sidebar", "1")
         target.searchParams.set("authorize_url", callback.toString())
         return target.toString()
       }
@@ -73,7 +98,7 @@ export function ThirdPartyAppLaunch({
     return () => {
       active = false
     }
-  }, [popupSlug, appId, authorize, query])
+  }, [popupSlug, appId, authorize, query, sidebar])
 
   return (
     <div className="mx-auto flex max-w-lg flex-col items-center gap-4 px-6 py-16 text-center">
@@ -82,12 +107,16 @@ export function ThirdPartyAppLaunch({
           <h1 className="text-xl font-semibold">
             {t("sso.errorTitle", { defaultValue: "Could not open the app" })}
           </h1>
-          <p className="text-sm text-muted-foreground">
-            {t("sso.errorDescription", {
-              defaultValue:
-                "The app is unavailable or this connection attempt is invalid. Return to the home page and try again.",
-            })}
-          </p>
+          {sidebar ? (
+            <AppSignIn appId={appId} slug={popupSlug} />
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              {t("sso.errorDescription", {
+                defaultValue:
+                  "The app is unavailable or this connection attempt is invalid. Return to the home page and try again.",
+              })}
+            </p>
+          )}
           <Button asChild>
             <Link href={`/portal/${encodeURIComponent(popupSlug)}`}>
               {t("sso.back", { defaultValue: "Back to home" })}

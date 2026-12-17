@@ -1,9 +1,11 @@
 import base64
 import hashlib
+import hmac
+import json
 import secrets
 import uuid
 from datetime import UTC, datetime, timedelta
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
 from fastapi import HTTPException
 from loguru import logger
@@ -11,7 +13,7 @@ from sqlalchemy import delete
 from sqlmodel import Session, select
 
 from app.api.human.models import Humans
-from app.api.popup.home import get_accessible_home
+from app.api.popup.home import get_accessible_home, get_visible_popup
 from app.api.popup.models import Popups
 from app.api.third_party_app.models import ThirdPartyApps
 from app.api.third_party_app.sso_urls import validate_sso_pair
@@ -22,6 +24,7 @@ from app.api.third_party_sso.models import (
 )
 from app.api.third_party_sso.schemas import (
     AuthorizationCodeRequest,
+    SidebarExchangeRequest,
     SSOExchangePublic,
     SSOExchangeRequest,
 )
@@ -67,12 +70,78 @@ def require_enabled_app(
     return app
 
 
+def _origin(url: str) -> str:
+    parsed = urlsplit(url)
+    return f"{parsed.scheme}://{parsed.netloc}"
+
+
+def sidebar_enabled(popup: Popups, app: ThirdPartyApps) -> bool:
+    """Only a marked link on the registered HTTPS origin can opt in."""
+    links = (popup.sidebar_config or {}).get("app_links")
+    if not isinstance(links, list):
+        return False
+    origin = _origin(app.sso_redirect_uri)
+    return (
+        origin.startswith("https://")
+        and _origin(app.sso_start_url) == origin
+        and any(
+            isinstance(link, dict)
+            and link.get("app_id") == str(app.id)
+            and link.get("url") == origin + "/"
+            for link in links
+        )
+    )
+
+
+def launch_target(
+    db: Session,
+    slug: str,
+    tenant_id: uuid.UUID,
+    human_id: uuid.UUID,
+    app_id: uuid.UUID,
+    sidebar: bool,
+) -> tuple[Popups, ThirdPartyApps]:
+    if sidebar:
+        popup = get_visible_popup(db, slug, tenant_id, human_id)
+    else:
+        popup, _ = get_accessible_home(db, slug, tenant_id, human_id)
+    app = require_enabled_app(db, popup, app_id)
+    if sidebar and not sidebar_enabled(popup, app):
+        raise HTTPException(status_code=404, detail="App not available")
+    return popup, app
+
+
+def _signed_code(nonce: str, row: ThirdPartyAuthorizationCodes) -> str:
+    # The browser receives no claims. Sign the canonical server-side record,
+    # including the audience (the exact origin registered for both SSO URLs).
+    message = json.dumps(
+        [
+            "edgeos:sidebar:v1",
+            nonce,
+            str(row.tenant_id),
+            str(row.popup_id),
+            str(row.human_id),
+            str(row.app_id),
+            _origin(row.redirect_uri),
+            row.redirect_uri,
+            row.code_challenge,
+            row.scopes,
+            row.expires_at.astimezone(UTC).isoformat(),
+        ],
+        separators=(",", ":"),
+    )
+    mac = hmac.digest(settings.SECRET_KEY.encode(), message.encode(), "sha256")
+    return nonce + "." + base64.urlsafe_b64encode(mac).decode("ascii").rstrip("=")
+
+
 def issue_code(
     db: Session,
     popup: Popups,
     app: ThirdPartyApps,
     human_id: uuid.UUID,
     body: AuthorizationCodeRequest,
+    *,
+    sidebar: bool,
 ) -> str:
     now = datetime.now(UTC)
     # Retain a day of transaction metadata, not a permanently growing code table.
@@ -82,24 +151,29 @@ def issue_code(
         )
     )
     code = secrets.token_urlsafe(32)
-    db.add(
-        ThirdPartyAuthorizationCodes(
-            code_hash=code_hash(code),
-            tenant_id=popup.tenant_id,
-            human_id=human_id,
-            popup_id=popup.id,
-            app_id=app.id,
-            redirect_uri=app.sso_redirect_uri,
-            code_challenge=body.code_challenge,
-            scopes=list(app.allowed_token_scopes),
-            expires_at=now + timedelta(seconds=settings.SSO_CODE_EXPIRE_SECONDS),
-        )
+    ttl = settings.SSO_CODE_EXPIRE_SECONDS
+    row = ThirdPartyAuthorizationCodes(
+        tenant_id=popup.tenant_id,
+        human_id=human_id,
+        popup_id=popup.id,
+        app_id=app.id,
+        redirect_uri=app.sso_redirect_uri,
+        code_challenge=body.code_challenge,
+        scopes=list(app.allowed_token_scopes),
+        expires_at=now + timedelta(seconds=min(ttl, 60) if sidebar else ttl),
     )
+    if sidebar:
+        code = _signed_code(code, row)
+    # Hash the complete signed code so stripping the MAC cannot downgrade it
+    # to a legacy custom-home authorization code.
+    row.code_hash = code_hash(code)
+    db.add(row)
     db.commit()
     logger.info(
         "SSO authorization issued: app={} popup={} human={}", app.id, popup.id, human_id
     )
-    return f"{app.sso_redirect_uri}?{urlencode({'code': code, 'state': body.state})}"
+    delimiter = "#" if sidebar else "?"
+    return row.redirect_uri + delimiter + urlencode({"code": code, "state": body.state})
 
 
 def exchange_code(
@@ -127,6 +201,16 @@ def exchange_code(
         )
     ):
         raise HTTPException(status_code=400, detail="Invalid authorization code")
+    sidebar = isinstance(body, SidebarExchangeRequest)
+    if sidebar and (
+        body.tenant_id != row.tenant_id
+        or body.popup_id != row.popup_id
+        or body.audience != _origin(row.redirect_uri)
+        or not secrets.compare_digest(
+            body.code, _signed_code(body.code.split(".", 1)[0], row)
+        )
+    ):
+        raise HTTPException(status_code=400, detail="Invalid authorization code")
     human = db.get(Humans, row.human_id)
     popup = db.get(Popups, row.popup_id)
     if (
@@ -137,8 +221,9 @@ def exchange_code(
     ):
         raise HTTPException(status_code=400, detail="Invalid authorization code")
     try:
-        get_accessible_home(db, popup.slug, app.tenant_id, human.id)
-        current_app = require_enabled_app(db, popup, app.id)
+        _, current_app = launch_target(
+            db, popup.slug, app.tenant_id, human.id, app.id, sidebar
+        )
     except HTTPException as exc:
         if exc.status_code == 500:
             raise

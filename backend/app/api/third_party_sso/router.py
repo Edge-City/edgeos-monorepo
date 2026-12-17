@@ -5,7 +5,6 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Response
 from sqlmodel import select
 
 from app.api.human.schemas import AuthenticatedHuman
-from app.api.popup.home import get_accessible_home
 from app.api.popup.models import Popups
 from app.api.third_party_app.crud import validate_third_party_key
 from app.api.third_party_app.models import ThirdPartyApps
@@ -17,6 +16,7 @@ from app.api.third_party_sso.schemas import (
     AuthorizationCodeRequest,
     PopupAppPublic,
     PopupAppUpdate,
+    SidebarExchangeRequest,
     SSOExchangePublic,
     SSOExchangeRequest,
     SSOLaunchPublic,
@@ -139,10 +139,10 @@ def get_sso_launch(
     db: HumanTenantSession,
     human: PortalHuman,
     response: Response,
+    sidebar: bool = False,
 ) -> SSOLaunchPublic:
     response.headers["Cache-Control"] = "no-store"
-    popup, _ = get_accessible_home(db, slug, human.tenant_id, human.id)
-    app = service.require_enabled_app(db, popup, app_id)
+    _, app = service.launch_target(db, slug, human.tenant_id, human.id, app_id, sidebar)
     return SSOLaunchPublic(app_name=app.name, start_url=app.sso_start_url)
 
 
@@ -158,12 +158,14 @@ def create_sso_code(
     db: HumanTenantSession,
     human: PortalHuman,
     response: Response,
+    sidebar: bool = False,
 ) -> AuthorizationCodePublic:
     response.headers["Cache-Control"] = "no-store"
-    popup, _ = get_accessible_home(db, slug, human.tenant_id, human.id)
-    app = service.require_enabled_app(db, popup, app_id)
+    popup, app = service.launch_target(
+        db, slug, human.tenant_id, human.id, app_id, sidebar
+    )
     return AuthorizationCodePublic(
-        redirect_url=service.issue_code(db, popup, app, human.id, body)
+        redirect_url=service.issue_code(db, popup, app, human.id, body, sidebar=sidebar)
     )
 
 
@@ -174,6 +176,22 @@ def create_sso_code(
 )
 def exchange_sso_code(
     body: SSOExchangeRequest,
+    db: SessionDep,
+    response: Response,
+    key: Annotated[str, Header(alias="X-Third-Party-Api-Key")],
+) -> SSOExchangePublic:
+    response.headers["Cache-Control"] = "no-store"
+    _tenant, app = validate_third_party_key(db, key)
+    return service.exchange_code(db, app, body)
+
+
+@router.post(
+    "/auth/human/third-party/sso/handoff",
+    response_model=SSOExchangePublic,
+    dependencies=[Depends(RateLimit(60, 60, "rl:sso:exchange"))],
+)
+def exchange_sidebar_code(
+    body: SidebarExchangeRequest,
     db: SessionDep,
     response: Response,
     key: Annotated[str, Header(alias="X-Third-Party-Api-Key")],

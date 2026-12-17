@@ -65,15 +65,19 @@ def authorize_grant(db: Session, grant: ThirdPartyGrants) -> ThirdPartyApps:
     if set(app.allowed_token_scopes) - set(THIRD_PARTY_TOKEN_SCOPES_MAX):
         raise invalid_grant()
     if grant.origin == "sso":
-        from app.api.popup.home import get_accessible_home
-        from app.api.third_party_sso.service import require_enabled_app
+        from app.api.popup.home import get_accessible_home, get_visible_popup
+        from app.api.third_party_sso.service import require_enabled_app, sidebar_enabled
 
         popup = db.get(Popups, grant.popup_id, populate_existing=True)
         if not popup or popup.tenant_id != grant.tenant_id:
             raise invalid_grant()
         try:
-            get_accessible_home(db, popup.slug, grant.tenant_id, grant.human_id)
             require_enabled_app(db, popup, grant.app_id)
+            # An SSO grant belongs to the popup/app, not a navigation surface.
+            if sidebar_enabled(popup, app):
+                get_visible_popup(db, popup.slug, grant.tenant_id, grant.human_id)
+            else:
+                get_accessible_home(db, popup.slug, grant.tenant_id, grant.human_id)
         except HTTPException as exc:
             raise invalid_grant() from exc
         if app.sso_redirect_uri != grant.redirect_uri:
