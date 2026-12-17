@@ -267,6 +267,7 @@ async def _send_human_code(
     """
     auth_code = generate_auth_code()
     tenant = session.get(Tenants, tenant_id)
+    recipient = human.email
 
     if is_redis_available():
         auth_code_store.store_human_code(
@@ -277,6 +278,11 @@ async def _send_human_code(
             recipient_ref(human.email),
         )
     else:
+        # Serialize fallback issuance with email edits. Never attach a code
+        # for the original recipient to a row that has since changed address.
+        session.refresh(human, with_for_update=True)
+        if human.email != recipient:
+            raise HTTPException(status_code=401, detail="Authentication failed")
         code_expiration = create_code_expiration(CODE_EXPIRATION_MINUTES)
         human.auth_code = auth_code
         human.code_expiration = code_expiration
@@ -287,7 +293,7 @@ async def _send_human_code(
 
     email_service = get_email_service()
     success = await email_service.send_login_code_human(
-        to=human.email,
+        to=recipient,
         subject=f"Your Login Code - {tenant.name if tenant else settings.PROJECT_NAME}",
         context=LoginCodeHumanContext(
             first_name=human.display_name,
@@ -302,14 +308,14 @@ async def _send_human_code(
     )
 
     if not success:
-        logger.error("Failed to send auth code email to {}", recipient_ref(human.email))
+        logger.error("Failed to send auth code email to {}", recipient_ref(recipient))
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to send authentication code",
         )
 
-    logger.info("Auth code sent to human: {}", recipient_ref(human.email))
-    return human.email, CODE_EXPIRATION_MINUTES
+    logger.info("Auth code sent to human: {}", recipient_ref(recipient))
+    return recipient, CODE_EXPIRATION_MINUTES
 
 
 async def login_existing_human(

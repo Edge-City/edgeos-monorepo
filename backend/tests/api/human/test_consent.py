@@ -386,6 +386,16 @@ def test_group_leader_email_change_does_not_transfer_consent(
     try:
         original = submit(client, headers, True).json()
         assert person.email in client.get(EXPORT, headers=admin).text
+        mail = AsyncMock()
+        monkeypatch.setattr("app.api.auth.crud.get_email_service", lambda: mail)
+        monkeypatch.setattr("app.api.auth.crud.is_redis_available", lambda: False)
+        login = client.post(
+            "/api/v1/auth/human/login",
+            json={"tenant_id": str(tenant_id), "email": person.email},
+        )
+        assert login.status_code == 200
+        old_code = mail.send_login_code_human.call_args.kwargs["context"].auth_code
+
         replacement = f"New-{uuid.uuid4().hex}@example.com"
         token = create_access_token(subject=leader.id, token_type="human")
         changed = client.put(
@@ -406,10 +416,13 @@ def test_group_leader_email_change_does_not_transfer_consent(
         assert rejected.json()["detail"]["code"] == "reauth_required"
         assert client.get(ME, headers=headers).json()["consent"] == current
 
-        mail = AsyncMock()
-        monkeypatch.setattr("app.api.auth.crud.get_email_service", lambda: mail)
-        monkeypatch.setattr("app.api.auth.crud.is_redis_available", lambda: False)
         credentials = {"tenant_id": str(tenant_id), "email": replacement.upper()}
+        replay = client.post(
+            "/api/v1/auth/human/authenticate", json={**credentials, "code": old_code}
+        )
+        assert replay.status_code == 400
+        assert replay.json()["detail"] == "No authentication code pending"
+
         login = client.post("/api/v1/auth/human/login", json=credentials)
         assert login.status_code == 200
         code = mail.send_login_code_human.call_args.kwargs["context"].auth_code

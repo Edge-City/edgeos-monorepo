@@ -11,10 +11,13 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    event,
     func,
+    inspect,
     text,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
+from sqlalchemy.orm.attributes import flag_modified
 from sqlmodel import Column, Field, Relationship, SQLModel
 
 from app.api.group.models import GroupLeaders, GroupMembers
@@ -136,6 +139,21 @@ class Humans(HumanBase, table=True):
 
 
 register_email_normalization(Humans, "email", "updates_opt_in_email")
+
+
+@event.listens_for(Humans, "before_update")
+def _invalidate_email_challenge(_mapper, _connection, human: Humans) -> None:
+    # Runs after normalization, so case-only edits keep the same recipient.
+    if not inspect(human).attrs.email.history.has_changes():
+        return
+    human.auth_code = None
+    human.code_expiration = None
+    human.auth_attempts = 0
+    human.auth_code_origin = None
+    # A code may have been issued since this instance was loaded. Include the
+    # reset in the email UPDATE even when the local values were already empty.
+    for field in ("auth_code", "code_expiration", "auth_attempts", "auth_code_origin"):
+        flag_modified(human, field)
 
 
 class HumanDirectorySettings(SQLModel, table=True):
