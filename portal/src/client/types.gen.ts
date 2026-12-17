@@ -6738,6 +6738,15 @@ export type SentBadgeAward = {
     revoked_at?: (string | null);
 };
 
+export type SidebarExchangeRequest = {
+    code: string;
+    redirect_uri: string;
+    code_verifier: string;
+    audience: string;
+    tenant_id: string;
+    popup_id: string;
+};
+
 export type SimpleFIAccountLookup = {
     api_key: string;
 };
@@ -11476,6 +11485,7 @@ export type ThirdPartySsoSetPopupAppResponse = (PopupAppPublic);
 
 export type ThirdPartySsoGetSsoLaunchData = {
     appId: string;
+    sidebar?: boolean;
     slug: string;
 };
 
@@ -11484,6 +11494,7 @@ export type ThirdPartySsoGetSsoLaunchResponse = (SSOLaunchPublic);
 export type ThirdPartySsoCreateSsoCodeData = {
     appId: string;
     requestBody: AuthorizationCodeRequest;
+    sidebar?: boolean;
     slug: string;
 };
 
@@ -11495,6 +11506,13 @@ export type ThirdPartySsoExchangeSsoCodeData = {
 };
 
 export type ThirdPartySsoExchangeSsoCodeResponse = (SSOExchangePublic);
+
+export type ThirdPartySsoExchangeSidebarCodeData = {
+    requestBody: SidebarExchangeRequest;
+    xThirdPartyApiKey: string;
+};
+
+export type ThirdPartySsoExchangeSidebarCodeResponse = (SSOExchangePublic);
 
 export type TicketingStepsListPortalTicketingStepsData = {
     acceptLanguage?: (string | null);
