@@ -3,6 +3,7 @@
 import { usePathname } from "next/navigation"
 import type * as React from "react"
 import Authentication from "@/components/Authentication"
+import ConsentGate from "@/components/consent/ConsentGate"
 import ProfileCompletionReminder from "@/components/profile/ProfileCompletionReminder"
 import HeaderBar from "@/components/Sidebar/HeaderBar"
 import { BackofficeSidebar } from "@/components/Sidebar/Sidebar"
@@ -44,6 +45,7 @@ export default function PortalShell({
   return (
     <Authentication>
       <Providers>
+        <ConsentGate />
         <BackofficeSidebar collapsible="icon" />
         <SidebarInset className="portal-chrome max-h-svh overflow-hidden bg-muted/30 text-foreground">
           {!isProfilePage && !isCheckoutPage && <HeaderBar />}

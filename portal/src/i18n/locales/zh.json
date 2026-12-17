@@ -56,6 +56,19 @@
     "withdrawn": "恢复申请",
     "buy_tickets": "购买门票"
   },
+  "consent": {
+    "title": "[PLACEHOLDER – pending timour] Welcome to Edge City",
+    "description": "[PLACEHOLDER – pending timour] Please review and accept the terms to continue.",
+    "terms_label": "[PLACEHOLDER – pending timour] Accept the Edge City terms",
+    "terms_link": "[PLACEHOLDER – pending timour] Read the terms (opens in a new tab)",
+    "updates_label": "[PLACEHOLDER – pending timour] Send me Edge City updates by email",
+    "updates_hint": "[PLACEHOLDER – pending timour] Optional. You can change your mind later.",
+    "continue": "[PLACEHOLDER – pending timour] Continue",
+    "saving": "[PLACEHOLDER – pending timour] Saving…",
+    "sign_out": "[PLACEHOLDER – pending timour] Sign out",
+    "error_stale": "[PLACEHOLDER – pending timour] The terms were updated while this page was open. Please review and accept them again.",
+    "error_generic": "[PLACEHOLDER – pending timour] Something went wrong saving your choice. Please try again."
+  },
   "portal": {
     "complete_profile_title": "完善个人资料",
     "complete_profile_reminder": "请填写您的名字和姓氏以补充基本信息。",
