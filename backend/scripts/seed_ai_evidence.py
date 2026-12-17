@@ -281,8 +281,14 @@ def check_no_dependents(db, model, row_id, foreign_keys):
         for fk in constraints:
             if fk["referred_table"] != model.__tablename__:
                 continue
-            require(fk["referred_columns"] == ["id"])
-            column = fk["constrained_columns"][0]
+            # Waiver references pair tenant_id with the globally unique human
+            # id. Match the id by position, never the tenant shared by fixtures.
+            keys = fk["referred_columns"]
+            if "id" not in keys:
+                raise SystemExit(
+                    f"Cannot verify references from {table}; cleanup cancelled."
+                )
+            column = fk["constrained_columns"][keys.index("id")]
             ref = f"{quote(schema)}.{quote(table)}"
             exists = (
                 db.connection()
@@ -292,7 +298,10 @@ def check_no_dependents(db, model, row_id, foreign_keys):
                 )
                 .first()
             )
-            require(exists is None)
+            if exists is not None:
+                raise SystemExit(
+                    f"{table}.{column} still references a fixture; cleanup cancelled."
+                )
 
 
 def run(db, args, environment):
