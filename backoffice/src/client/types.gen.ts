@@ -723,6 +723,18 @@ export type ApplicationCreate = {
     scholarship_video_url?: (string | null);
 };
 
+export type ApplicationEvidencePublic = {
+    organization: (EvidenceSummary | null);
+    plans: (EvidenceSummary | null);
+    items: Array<EvidenceItem>;
+    questions: Array<EvidenceQuestion>;
+    follow_ups: Array<(string)>;
+    rubric_version: string;
+    generated_at: string;
+    evidence_model: string;
+    scoring_model: string;
+};
+
 /**
  * Schema for creating an application fee payment.
  */
@@ -3472,6 +3484,29 @@ export type EventVenueUpdate = {
 
 export type EventVisibility = 'public' | 'private' | 'unlisted';
 
+export type EvidenceItem = {
+    id: string;
+    claim: string;
+    source_title: string;
+    source_url: (string | null);
+    excerpt: (string | null);
+    verified: boolean;
+};
+
+export type EvidenceQuestion = {
+    key: string;
+    group: string;
+    question: string;
+    score: (number | null);
+    rationale: (string | null);
+    evidence_ids: Array<(string)>;
+};
+
+export type EvidenceSummary = {
+    summary: string;
+    evidence_ids: Array<(string)>;
+};
+
 export type ExportCatalogPublic = {
     datasets: Array<ExportDatasetPublic>;
     formats: Array<ExportFormat>;
@@ -5536,6 +5571,7 @@ export type PopupAdmin = {
     contribution_description?: (string | null);
     application_layout?: ApplicationLayout;
     events_enabled?: boolean;
+    application_ai_evidence_enabled?: boolean;
     self_check_in_enabled?: boolean;
     waivers_enabled?: boolean;
     checkin_pass_lead_days?: (number | null);
@@ -5652,6 +5688,7 @@ export type PopupCreate = {
     contribution_description?: (string | null);
     application_layout?: ApplicationLayout;
     events_enabled?: boolean;
+    application_ai_evidence_enabled?: boolean;
     self_check_in_enabled?: boolean;
     waivers_enabled?: boolean;
     show_attendee_directory?: boolean;
@@ -5856,6 +5893,7 @@ export type PopupUpdate = {
     contribution_description?: (string | null);
     application_layout?: (ApplicationLayout | null);
     events_enabled?: (boolean | null);
+    application_ai_evidence_enabled?: boolean;
     self_check_in_enabled?: (boolean | null);
     waivers_enabled?: (boolean | null);
     show_attendee_directory?: (boolean | null);
@@ -8458,6 +8496,14 @@ export type ApiKeysRevokeApiKeyData = {
 };
 
 export type ApiKeysRevokeApiKeyResponse = (void);
+
+export type ApplicationEvidenceGetApplicationEvidenceData = {
+    applicationId: string;
+    popupId: string;
+    xTenantId?: (string | null);
+};
+
+export type ApplicationEvidenceGetApplicationEvidenceResponse = ((ApplicationEvidencePublic | null));
 
 export type ApplicationReviewsListReviewsData = {
     applicationId: string;

@@ -3669,6 +3669,83 @@ Profile fields can be provided here and will update the Human record.
 Companions (spouse/kids) can be added during initial submission.`
 } as const;
 
+export const ApplicationEvidencePublicSchema = {
+    properties: {
+        organization: {
+            anyOf: [
+                {
+                    '$ref': '#/components/schemas/EvidenceSummary'
+                },
+                {
+                    type: 'null'
+                }
+            ]
+        },
+        plans: {
+            anyOf: [
+                {
+                    '$ref': '#/components/schemas/EvidenceSummary'
+                },
+                {
+                    type: 'null'
+                }
+            ]
+        },
+        items: {
+            items: {
+                '$ref': '#/components/schemas/EvidenceItem'
+            },
+            type: 'array',
+            maxItems: 100,
+            title: 'Items'
+        },
+        questions: {
+            items: {
+                '$ref': '#/components/schemas/EvidenceQuestion'
+            },
+            type: 'array',
+            maxItems: 40,
+            title: 'Questions'
+        },
+        follow_ups: {
+            items: {
+                type: 'string',
+                maxLength: 512,
+                minLength: 1
+            },
+            type: 'array',
+            maxItems: 20,
+            title: 'Follow Ups'
+        },
+        rubric_version: {
+            type: 'string',
+            maxLength: 128,
+            minLength: 1,
+            title: 'Rubric Version'
+        },
+        generated_at: {
+            type: 'string',
+            format: 'date-time',
+            title: 'Generated At'
+        },
+        evidence_model: {
+            type: 'string',
+            maxLength: 128,
+            minLength: 1,
+            title: 'Evidence Model'
+        },
+        scoring_model: {
+            type: 'string',
+            maxLength: 128,
+            minLength: 1,
+            title: 'Scoring Model'
+        }
+    },
+    type: 'object',
+    required: ['organization', 'plans', 'items', 'questions', 'follow_ups', 'rubric_version', 'generated_at', 'evidence_model', 'scoring_model'],
+    title: 'ApplicationEvidencePublic'
+} as const;
+
 export const ApplicationFeeCreateSchema = {
     properties: {
         application_id: {
@@ -16562,6 +16639,148 @@ export const EventVisibilitySchema = {
     title: 'EventVisibility'
 } as const;
 
+export const EvidenceItemSchema = {
+    properties: {
+        id: {
+            type: 'string',
+            maxLength: 64,
+            minLength: 1,
+            title: 'Id'
+        },
+        claim: {
+            type: 'string',
+            maxLength: 1024,
+            minLength: 1,
+            title: 'Claim'
+        },
+        source_title: {
+            type: 'string',
+            maxLength: 256,
+            minLength: 1,
+            title: 'Source Title'
+        },
+        source_url: {
+            anyOf: [
+                {
+                    type: 'string',
+                    maxLength: 2048,
+                    minLength: 1,
+                    format: 'uri'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Source Url'
+        },
+        excerpt: {
+            anyOf: [
+                {
+                    type: 'string',
+                    maxLength: 2048
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Excerpt'
+        },
+        verified: {
+            type: 'boolean',
+            title: 'Verified'
+        }
+    },
+    type: 'object',
+    required: ['id', 'claim', 'source_title', 'source_url', 'excerpt', 'verified'],
+    title: 'EvidenceItem'
+} as const;
+
+export const EvidenceQuestionSchema = {
+    properties: {
+        key: {
+            type: 'string',
+            maxLength: 64,
+            minLength: 1,
+            title: 'Key'
+        },
+        group: {
+            type: 'string',
+            maxLength: 128,
+            minLength: 1,
+            title: 'Group'
+        },
+        question: {
+            type: 'string',
+            maxLength: 512,
+            minLength: 1,
+            title: 'Question'
+        },
+        score: {
+            anyOf: [
+                {
+                    type: 'number',
+                    maximum: 10,
+                    minimum: 0
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Score'
+        },
+        rationale: {
+            anyOf: [
+                {
+                    type: 'string',
+                    maxLength: 1024
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Rationale'
+        },
+        evidence_ids: {
+            items: {
+                type: 'string',
+                maxLength: 64,
+                minLength: 1
+            },
+            type: 'array',
+            maxItems: 100,
+            title: 'Evidence Ids'
+        }
+    },
+    type: 'object',
+    required: ['key', 'group', 'question', 'score', 'rationale', 'evidence_ids'],
+    title: 'EvidenceQuestion'
+} as const;
+
+export const EvidenceSummarySchema = {
+    properties: {
+        summary: {
+            type: 'string',
+            maxLength: 2048,
+            minLength: 1,
+            title: 'Summary'
+        },
+        evidence_ids: {
+            items: {
+                type: 'string',
+                maxLength: 64,
+                minLength: 1
+            },
+            type: 'array',
+            maxItems: 100,
+            minItems: 1,
+            title: 'Evidence Ids'
+        }
+    },
+    type: 'object',
+    required: ['summary', 'evidence_ids'],
+    title: 'EvidenceSummary'
+} as const;
+
 export const ExportCatalogPublicSchema = {
     properties: {
         datasets: {
@@ -26241,6 +26460,11 @@ export const PopupAdminSchema = {
             title: 'Events Enabled',
             default: true
         },
+        application_ai_evidence_enabled: {
+            type: 'boolean',
+            title: 'Application Ai Evidence Enabled',
+            default: false
+        },
         self_check_in_enabled: {
             type: 'boolean',
             title: 'Self Check In Enabled',
@@ -27107,6 +27331,11 @@ export const PopupCreateSchema = {
             type: 'boolean',
             title: 'Events Enabled',
             default: true
+        },
+        application_ai_evidence_enabled: {
+            type: 'boolean',
+            title: 'Application Ai Evidence Enabled',
+            default: false
         },
         self_check_in_enabled: {
             type: 'boolean',
@@ -28575,6 +28804,11 @@ export const PopupUpdateSchema = {
                 }
             ],
             title: 'Events Enabled'
+        },
+        application_ai_evidence_enabled: {
+            type: 'boolean',
+            title: 'Application Ai Evidence Enabled',
+            default: false
         },
         self_check_in_enabled: {
             anyOf: [
