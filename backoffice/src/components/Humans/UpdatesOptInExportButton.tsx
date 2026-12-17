@@ -6,13 +6,14 @@ import useAuth from "@/hooks/useAuth"
 import useCustomToast from "@/hooks/useCustomToast"
 import { downloadCsv } from "@/lib/export"
 
-/** Admin-only download of the people who opted in to updates. */
+/** Tenant-admin-only, tenant-wide download of the people who opted in to updates. */
 export function UpdatesOptInExportButton() {
-  const { isAdmin } = useAuth()
+  const { user } = useAuth()
   const { showErrorToast } = useCustomToast()
   const [isExporting, setIsExporting] = useState(false)
 
-  if (!isAdmin) return null
+  // The server allows tenant admins only (superadmins are rejected).
+  if (user?.role !== "admin") return null
 
   const handleExport = async () => {
     setIsExporting(true)

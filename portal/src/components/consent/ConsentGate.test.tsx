@@ -28,6 +28,9 @@ vi.mock("@/client", () => {
 vi.mock("@/hooks/useAuth", () => ({
   default: () => ({ user: mocks.user, logout: mocks.logout }),
 }))
+vi.mock("@/providers/tenantProvider", () => ({
+  useTenant: () => ({ tenant: { name: "Acme" } }),
+}))
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }))
@@ -41,11 +44,11 @@ const consent = (overrides: Record<string, unknown> = {}) => ({
 })
 
 function setup(consentValue: unknown) {
-  mocks.user = { consent: consentValue }
+  mocks.user = { id: "h1", consent: consentValue }
   const queryClient = createTestQueryClient()
   const invalidate = vi.spyOn(queryClient, "invalidateQueries")
-  renderWithQueryClient(<ConsentGate />, { queryClient })
-  return { invalidate }
+  const view = renderWithQueryClient(<ConsentGate />, { queryClient })
+  return { invalidate, rerender: view.rerender }
 }
 
 const terms = () =>
@@ -148,6 +151,43 @@ describe("ConsentGate", () => {
     expect(screen.getByRole("dialog")).toBeTruthy()
     expect(terms().getAttribute("aria-checked")).toBe("false")
     expect((cont() as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it("resets the checkbox and submits the new version after a refresh", async () => {
+    const { rerender } = setup(consent())
+    fireEvent.click(terms())
+    expect(terms().getAttribute("aria-checked")).toBe("true")
+    mocks.user = { id: "h1", consent: consent({ terms_version: "v2" }) }
+    rerender(<ConsentGate />)
+    expect(terms().getAttribute("aria-checked")).toBe("false")
+    expect((cont() as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.click(terms())
+    fireEvent.click(cont())
+    await waitFor(() =>
+      expect(mocks.record).toHaveBeenCalledWith({
+        requestBody: { terms_version: "v2", updates_opt_in: false },
+      }),
+    )
+  })
+
+  it("on terms_not_configured refetches and closes once needs_terms is false", async () => {
+    const { ApiError } = await import("@/client")
+    mocks.record.mockRejectedValue(
+      new (ApiError as unknown as new (s: number, b: unknown) => Error)(409, {
+        detail: { code: "terms_not_configured" },
+      }),
+    )
+    const { invalidate, rerender } = setup(consent())
+    fireEvent.click(terms())
+    fireEvent.click(cont())
+    await waitFor(() =>
+      expect(invalidate).toHaveBeenCalledWith({
+        queryKey: queryKeys.profile.current,
+      }),
+    )
+    mocks.user = { id: "h1", consent: consent({ needs_terms: false }) }
+    rerender(<ConsentGate />)
+    expect(screen.queryByRole("dialog")).toBeNull()
   })
 
   it("signs out from the secondary action", () => {

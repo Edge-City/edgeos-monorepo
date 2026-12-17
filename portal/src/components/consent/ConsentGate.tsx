@@ -9,10 +9,10 @@ import ConsentModal from "./ConsentModal"
 
 type ConsentError = "stale" | "generic" | null
 
-function isStaleTerms(error: unknown): boolean {
-  if (!(error instanceof ApiError) || error.status !== 409) return false
+function conflictCode(error: unknown): string | undefined {
+  if (!(error instanceof ApiError) || error.status !== 409) return undefined
   const detail = (error.body as { detail?: { code?: string } } | null)?.detail
-  return detail?.code === "terms_version_stale"
+  return detail?.code
 }
 
 /**
@@ -28,10 +28,16 @@ export default function ConsentGate() {
   const consent = user?.consent
 
   const accept = useMutation({
-    mutationFn: (updatesOptIn: boolean | null) =>
+    mutationFn: ({
+      termsVersion,
+      updatesOptIn,
+    }: {
+      termsVersion: string
+      updatesOptIn: boolean | null
+    }) =>
       HumansService.submitConsent({
         requestBody: {
-          terms_version: consent?.terms_version ?? "",
+          terms_version: termsVersion,
           updates_opt_in: updatesOptIn,
         },
       }),
@@ -39,27 +45,31 @@ export default function ConsentGate() {
     onSuccess: () =>
       queryClient.invalidateQueries({ queryKey: queryKeys.profile.current }),
     onError: async (err) => {
-      if (isStaleTerms(err)) {
-        // Pull the new version so the next Continue sends it.
+      const code = conflictCode(err)
+      if (code === "terms_version_stale" || code === "terms_not_configured") {
+        // Pull the current terms (or the prompt being switched off); a new
+        // version remounts the modal unchecked, "off" closes it.
         await queryClient.invalidateQueries({
           queryKey: queryKeys.profile.current,
         })
-        setError("stale")
+        setError(code === "terms_version_stale" ? "stale" : "generic")
       } else {
         setError("generic")
       }
     },
   })
 
-  if (!consent?.needs_terms) return null
+  if (!user || !consent?.needs_terms || !consent.terms_version) return null
+  const termsVersion = consent.terms_version
 
   return (
     <ConsentModal
+      key={`${user.id}:${termsVersion}`}
       termsUrl={consent.terms_url ?? null}
       askUpdates={consent.ask_updates}
       isSubmitting={accept.isPending}
       error={error}
-      onAccept={(updatesOptIn) => accept.mutate(updatesOptIn)}
+      onAccept={(updatesOptIn) => accept.mutate({ termsVersion, updatesOptIn })}
       onSignOut={logout}
     />
   )

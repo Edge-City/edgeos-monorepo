@@ -2,7 +2,7 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 const mocks = vi.hoisted(() => ({
-  isAdmin: false,
+  role: "viewer",
   exportUpdatesOptIn: vi.fn(),
   downloadCsv: vi.fn(),
 }))
@@ -11,7 +11,7 @@ vi.mock("@/client", () => ({
   HumansService: { exportUpdatesOptIn: mocks.exportUpdatesOptIn },
 }))
 vi.mock("@/hooks/useAuth", () => ({
-  default: () => ({ isAdmin: mocks.isAdmin }),
+  default: () => ({ user: { role: mocks.role } }),
 }))
 vi.mock("@/hooks/useCustomToast", () => ({
   default: () => ({ showErrorToast: vi.fn() }),
@@ -25,14 +25,14 @@ afterEach(cleanup)
 beforeEach(() => vi.clearAllMocks())
 
 describe("UpdatesOptInExportButton", () => {
-  it("is hidden for non-admins", () => {
-    mocks.isAdmin = false
+  it.each(["superadmin", "operator", "viewer"])("is hidden for %s", (role) => {
+    mocks.role = role
     render(<UpdatesOptInExportButton />)
     expect(screen.queryByRole("button")).toBeNull()
   })
 
   it("downloads the server CSV for admins", async () => {
-    mocks.isAdmin = true
+    mocks.role = "admin"
     mocks.exportUpdatesOptIn.mockResolvedValue("email\nada@example.com\n")
     render(<UpdatesOptInExportButton />)
     await userEvent.click(

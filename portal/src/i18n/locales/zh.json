@@ -57,12 +57,12 @@
     "buy_tickets": "购买门票"
   },
   "consent": {
-    "title": "[PLACEHOLDER – pending timour] Welcome to Edge City",
+    "title": "[PLACEHOLDER – pending timour] Welcome to {{tenant}}",
     "description": "[PLACEHOLDER – pending timour] Please review and accept the terms to continue.",
-    "terms_label": "[PLACEHOLDER – pending timour] Accept the Edge City terms",
+    "terms_label": "[PLACEHOLDER – pending timour] Accept the {{tenant}} terms",
     "terms_link": "[PLACEHOLDER – pending timour] Read the terms (opens in a new tab)",
-    "updates_label": "[PLACEHOLDER – pending timour] Send me Edge City updates by email",
-    "updates_hint": "[PLACEHOLDER – pending timour] Optional. You can change your mind later.",
+    "updates_label": "[PLACEHOLDER – pending timour] Send me {{tenant}} updates by email",
+    "updates_hint": "[PLACEHOLDER – pending timour] Optional.",
     "continue": "[PLACEHOLDER – pending timour] Continue",
     "saving": "[PLACEHOLDER – pending timour] Saving…",
     "sign_out": "[PLACEHOLDER – pending timour] Sign out",
