@@ -75,6 +75,23 @@ def _origin(url: str) -> str:
     return f"{parsed.scheme}://{parsed.netloc}"
 
 
+def email_sign_in_url(app: ThirdPartyApps) -> str:
+    """Only the registered HTTPS origin; never a destination from navigation JSON."""
+    start, callback = app.sso_start_url, app.sso_redirect_uri
+    try:
+        validate_sso_pair(start, callback)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail="App not available") from exc
+    if (
+        not start
+        or not callback
+        or not start.startswith("https://")
+        or _origin(start) != _origin(callback)
+    ):
+        raise HTTPException(status_code=404, detail="App not available")
+    return _origin(start) + "/?signin=edgeos"
+
+
 def sidebar_enabled(popup: Popups, app: ThirdPartyApps) -> bool:
     """Only a marked link on the registered HTTPS origin can opt in."""
     links = (popup.sidebar_config or {}).get("app_links")
@@ -159,7 +176,11 @@ def issue_code(
         app_id=app.id,
         redirect_uri=app.sso_redirect_uri,
         code_challenge=body.code_challenge,
-        scopes=list(app.allowed_token_scopes),
+        scopes=(
+            sorted({"portal:profile:read"}.intersection(app.allowed_token_scopes))
+            if sidebar
+            else list(app.allowed_token_scopes)
+        ),
         expires_at=now + timedelta(seconds=min(ttl, 60) if sidebar else ttl),
     )
     if sidebar:
@@ -239,12 +260,16 @@ def exchange_code(
         & set(current_app.allowed_token_scopes)
         & set(THIRD_PARTY_TOKEN_SCOPES_MAX)
     )
+    # Also cap authorizations issued by the previous deployment.
+    if sidebar:
+        scopes = [scope for scope in scopes if scope == "portal:profile:read"]
     pair = issue_pair(
         db,
         current_app,
         human,
         scopes,
         origin="sso",
+        sidebar=sidebar,
         popup_id=popup.id,
         redirect_uri=row.redirect_uri,
     )

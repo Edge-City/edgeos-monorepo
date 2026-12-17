@@ -29,6 +29,7 @@ import uuid
 from contextvars import ContextVar
 
 from loguru import logger
+from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.core.config import settings
@@ -171,6 +172,9 @@ class RequestContextMiddleware:
                 # Echo the id back so support can correlate a user report.
                 message.setdefault("headers", [])
                 message["headers"].append((b"x-request-id", request_id.encode()))
+                # Apply after exception handling, including validation and rate limits.
+                if "third-party-sso" in getattr(scope.get("route"), "tags", ()):
+                    MutableHeaders(scope=message)["Cache-Control"] = "no-store"
             await send(message)
 
         queue_wait: dict[str, float] = {}

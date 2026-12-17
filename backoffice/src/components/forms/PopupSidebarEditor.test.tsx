@@ -1,8 +1,9 @@
 import { render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { useState } from "react"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import {
+  DEFAULT_POPUP_SIDEBAR_CONFIG,
   type PopupSidebarConfig,
   PopupSidebarEditor,
 } from "./PopupSidebarEditor"
@@ -15,6 +16,27 @@ function SidebarEditorHarness() {
 }
 
 describe("PopupSidebarEditor", () => {
+  it("keeps configured app links when restoring default navigation", async () => {
+    const app_links = [
+      { app_id: "housing", label: "Housing", url: "https://housing.example/" },
+    ]
+    const onChange = vi.fn()
+    render(
+      <PopupSidebarEditor
+        value={{ layout: [], hidden_items: ["tracks"], app_links }}
+        onChange={onChange}
+        disabled={false}
+      />,
+    )
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: "Use default navigation" }))
+    expect(onChange).toHaveBeenCalledWith({
+      ...DEFAULT_POPUP_SIDEBAR_CONFIG,
+      app_links,
+    })
+  })
+
   it("adds an external-link section and lets its title and link be edited", async () => {
     const user = userEvent.setup()
     render(<SidebarEditorHarness />)
