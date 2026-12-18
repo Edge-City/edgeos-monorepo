@@ -18,18 +18,17 @@ const application = z.strictObject({
 })
 const source = z.strictObject({
   label: z.string().min(1).max(255),
-  url: z
-    .url({ protocol: /^https$/ })
-    .max(1100)
-    .refine((value) => {
-      const parsed = new URL(value)
-      return (
-        !parsed.username &&
-        !parsed.password &&
-        !parsed.port &&
-        parsed.hostname.includes(".")
-      )
-    }),
+  // The publisher bounds the raw URL before percent encoding. The report
+  // byte cap bounds the resulting href, which can exceed 1,100 characters.
+  url: z.url({ protocol: /^https$/ }).refine((value) => {
+    const parsed = new URL(value)
+    return (
+      !parsed.username &&
+      !parsed.password &&
+      !parsed.port &&
+      parsed.hostname.includes(".")
+    )
+  }),
   note: z.string().max(1200),
 })
 const version = "application-evidence-v1"

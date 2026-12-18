@@ -193,6 +193,23 @@ it("rejects reports from before a form change or reassignment", async () => {
   }
 })
 
+it("accepts a publisher URL that expands past 1,100 characters when encoded", async () => {
+  const url = new URL(`https://example.com/${"地".repeat(130)}`).href
+  const project = { ...original.project, url }
+  const sources = [{ label: project.source, url, note: "" }]
+  publisher.mockResolvedValueOnce(
+    Response.json({
+      ...original,
+      project,
+      sources,
+      checks: { ...original.checks, examined: 1 },
+    }),
+  )
+  const response = await get()
+  expect(response.status).toBe(200)
+  expect(await response.json()).toMatchObject({ project, sources })
+})
+
 it("returns null for missing or expired reports but not for publisher errors", async () => {
   for (const miss of [
     new Response(null, { status: 404 }),
