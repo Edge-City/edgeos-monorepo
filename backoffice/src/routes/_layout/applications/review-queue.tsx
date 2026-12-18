@@ -6,8 +6,10 @@ import { useEffect, useRef, useState } from "react"
 import { type ApplicationPublic, ApplicationReviewsService } from "@/client"
 import { ApplicationDetail } from "@/components/ApplicationDetail"
 import {
+  fetchAllPages,
   findQueueIndex,
   idAfterReview,
+  resolveQueueTarget,
   validateReviewQueueSearch,
 } from "@/components/applications/reviewQueue"
 import { EmptyState } from "@/components/Common/EmptyState"
@@ -24,30 +26,40 @@ export const Route = createFileRoute("/_layout/applications/review-queue")({
   }),
 })
 
+const PAGE_SIZE = 1000
+
 function ReviewQueuePage() {
   const { isContextReady, selectedPopupId } = useWorkspace()
   const { isOperatorOrAbove } = useAuth()
   const { application_id: linkedId } = Route.useSearch()
   const navigate = useNavigate({ from: Route.fullPath })
-  const [linkNotFound, setLinkNotFound] = useState(false)
-  const linkChecked = useRef(false)
   const queryClient = useQueryClient()
+  // Links already resolved, per gathering, so the notice shows once per link.
+  const handledLinks = useRef(new Set<string>())
+  const [missingLink, setMissingLink] = useState<string | null>(null)
 
-  const { data: pendingData, isLoading } = useQuery({
+  const {
+    data: applications = [],
+    isLoading,
+    isFetching,
+  } = useQuery({
     queryKey: ["pending-reviews", selectedPopupId],
-    queryFn: () =>
-      ApplicationReviewsService.listPendingReviews({
-        popupId: selectedPopupId || undefined,
-        skip: 0,
-        limit: 1000,
-      }),
+    queryFn: async () =>
+      await fetchAllPages(async (skip) => {
+        const page = await ApplicationReviewsService.listPendingReviews({
+          popupId: selectedPopupId || undefined,
+          skip,
+          limit: PAGE_SIZE,
+        })
+        return {
+          results: page.results as unknown as ApplicationPublic[],
+          total: page.paging?.total ?? page.results.length,
+        }
+      }, PAGE_SIZE),
     enabled: isContextReady && isOperatorOrAbove,
   })
 
-  const applications = (pendingData?.results ??
-    []) as unknown as ApplicationPublic[]
-  const loaded = applications.length
-  const total = pendingData?.paging?.total ?? loaded
+  const total = applications.length
   const linkedIndex = findQueueIndex(applications, linkedId)
   const currentIndex = Math.max(0, linkedIndex)
   const current = applications[currentIndex]
@@ -57,16 +69,52 @@ function ReviewQueuePage() {
   const showApplication = (id: string | undefined) =>
     navigate({ search: { application_id: id }, replace: true })
 
-  // Keep the URL on the application being shown, and fall back to the head of
-  // the queue when the linked one isn't in this reviewer's pending list.
+  // Callbacks fired by a finished request can outlive this page or the
+  // application they were for; they read the latest state through refs.
+  const latest = useRef({ applications, currentId: current?.id })
+  latest.current = { applications, currentId: current?.id }
+  const mounted = useRef(true)
   useEffect(() => {
-    if (!pendingData || !current) return
-    if (linkedId && linkedIndex < 0 && !linkChecked.current) {
-      setLinkNotFound(true)
+    mounted.current = true
+    return () => {
+      mounted.current = false
     }
-    linkChecked.current = true
-    if (linkedId !== current.id) showApplication(current.id)
+  }, [])
+
+  // Decide only from settled data: a cached list that is still refetching can
+  // hold applications that were just reviewed.
+  useEffect(() => {
+    if (!isContextReady || isLoading || isFetching) return
+    const target = resolveQueueTarget(applications, linkedId)
+    if (target.kind === "empty") {
+      if (linkedId) showApplication(undefined)
+      return
+    }
+    if (linkedId === target.id) return
+    const key = `${selectedPopupId}:${linkedId}`
+    if (target.linkMissing && !handledLinks.current.has(key)) {
+      handledLinks.current.add(key)
+      setMissingLink(key)
+    }
+    showApplication(target.id)
   })
+
+  const refresh = () => {
+    queryClient.invalidateQueries({ queryKey: ["pending-reviews"] })
+    queryClient.invalidateQueries({ queryKey: ["applications"] })
+  }
+
+  const advance = (reviewedId: string) => {
+    const { applications: list, currentId } = latest.current
+    if (!mounted.current || currentId !== reviewedId) return
+    const next = idAfterReview(
+      list,
+      list.findIndex((a) => a.id === reviewedId),
+    )
+    setMissingLink(null)
+    if (next) handledLinks.current.add(`${selectedPopupId}:${next}`)
+    showApplication(next)
+  }
 
   if (!isContextReady || !isOperatorOrAbove) {
     return (
@@ -127,13 +175,6 @@ function ReviewQueuePage() {
     )
   }
 
-  const handleReviewed = () => {
-    queryClient.invalidateQueries({ queryKey: ["pending-reviews"] })
-    queryClient.invalidateQueries({ queryKey: ["applications"] })
-    setLinkNotFound(false)
-    showApplication(idAfterReview(applications, currentIndex))
-  }
-
   return (
     <div className="flex flex-col gap-6">
       <div className="flex items-center justify-between">
@@ -175,17 +216,17 @@ function ReviewQueuePage() {
           variant="ghost"
           size="sm"
           onClick={() => {
-            setLinkNotFound(false)
+            setMissingLink(null)
             showApplication(applications[currentIndex + 1]?.id)
           }}
-          disabled={currentIndex >= loaded - 1}
+          disabled={currentIndex >= total - 1}
         >
           Next
           <ArrowRight className="ml-1 h-4 w-4" />
         </Button>
       </div>
 
-      {linkNotFound && (
+      {missingLink?.startsWith(`${selectedPopupId}:`) && (
         <p className="text-sm text-muted-foreground">
           That application isn't in your queue.
         </p>
@@ -193,7 +234,8 @@ function ReviewQueuePage() {
 
       <ApplicationDetail
         application={current}
-        onReviewSuccess={handleReviewed}
+        onReviewSuccess={refresh}
+        onReviewComplete={advance}
         headerExtra={
           current.submitted_at ? (
             <p className="text-xs text-muted-foreground">
