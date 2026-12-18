@@ -116,7 +116,13 @@ describe("third-party app launch", () => {
   it("omits the email link when the registration lookup returns 404", async () => {
     const error = new ApiError(
       { method: "GET", url: "/sign-in" },
-      { url: "/sign-in", ok: false, status: 404, statusText: "Not Found", body: null },
+      {
+        url: "/sign-in",
+        ok: false,
+        status: 404,
+        statusText: "Not Found",
+        body: null,
+      },
       "Not Found",
     )
     mocks.recovery.mockImplementationOnce(() =>
@@ -124,13 +130,17 @@ describe("third-party app launch", () => {
     )
     render(<ThirdPartyAppLaunch />)
     await screen.findByText("Email sign-in is unavailable for this app.")
-    expect(screen.queryByRole("link", { name: "Sign in with email" })).toBeNull()
+    expect(
+      screen.queryByRole("link", { name: "Sign in with email" }),
+    ).toBeNull()
     expect(screen.getByRole("link", { name: "Back to home" })).toBeTruthy()
   })
 
   it("keeps email recovery on temporary network failure", async () => {
     mocks.recovery.mockImplementationOnce(() =>
-      Object.assign(Promise.reject(new TypeError("Offline")), { cancel: vi.fn() }),
+      Object.assign(Promise.reject(new TypeError("Offline")), {
+        cancel: vi.fn(),
+      }),
     )
     render(<ThirdPartyAppLaunch />)
     const link = await screen.findByRole("link", { name: "Sign in with email" })
