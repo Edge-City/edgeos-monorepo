@@ -28,6 +28,7 @@ import {
   QrCode,
   Scale,
   ShoppingCart,
+  Sparkles,
   Users,
 } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
@@ -58,6 +59,7 @@ import {
   PopupSidebarEditor,
 } from "@/components/forms/PopupSidebarEditor"
 import { PopupThirdPartyApps } from "@/components/forms/PopupThirdPartyApps"
+import { aiEvidencePatch } from "@/components/forms/popupAiEvidencePatch"
 import { applicationReviewVisibility } from "@/components/forms/popupApplicationReviewVisibility"
 import { getMissingLaunchFields } from "@/components/forms/popupLaunchChecklist"
 import { ReviewersManager } from "@/components/forms/ReviewersManager"
@@ -333,6 +335,8 @@ export function PopupForm({
       custom_home_enabled: defaultHome?.enabled ?? false,
       custom_home_html: defaultHome?.html ?? "",
       events_enabled: defaultValues?.events_enabled ?? true,
+      application_ai_evidence_enabled:
+        defaultValues?.application_ai_evidence_enabled ?? false,
       edit_passes_enabled: defaultValues?.edit_passes_enabled ?? false,
       self_check_in_enabled: defaultValues?.self_check_in_enabled ?? false,
       show_attendee_directory: defaultValues?.show_attendee_directory ?? false,
@@ -404,6 +408,11 @@ export function PopupForm({
         // retype it from a screen that never asked.
         ...(isEdit ? {} : { sale_type: value.sale_type }),
         events_enabled: value.events_enabled,
+        ...aiEvidencePatch({
+          isEdit,
+          current: value.application_ai_evidence_enabled,
+          loaded: defaultValues?.application_ai_evidence_enabled ?? false,
+        }),
         edit_passes_enabled: value.edit_passes_enabled,
         self_check_in_enabled: value.self_check_in_enabled,
         badges_enabled: value.badges_enabled,
@@ -1246,6 +1255,30 @@ export function PopupForm({
                   >
                     <Switch
                       id="events_enabled"
+                      checked={field.state.value}
+                      onCheckedChange={(checked) => field.handleChange(checked)}
+                      disabled={readOnly}
+                    />
+                  </InlineRow>
+                )}
+              </form.Field>
+            </InlineSection>
+
+            <Separator />
+
+            {/* Application AI evidence feature flag */}
+            <InlineSection title="Application review">
+              <form.Field name="application_ai_evidence_enabled">
+                {(field) => (
+                  <InlineRow
+                    icon={
+                      <Sparkles className="h-4 w-4 text-muted-foreground" />
+                    }
+                    label="Enable AI evidence"
+                    description="Show reviewers an AI evidence panel on submitted applications."
+                  >
+                    <Switch
+                      id="application_ai_evidence_enabled"
                       checked={field.state.value}
                       onCheckedChange={(checked) => field.handleChange(checked)}
                       disabled={readOnly}
