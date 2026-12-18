@@ -878,13 +878,17 @@ function GrantCreditPanel({
 
 interface ApplicationDetailProps {
   application: ApplicationPublic
+  /** A change was saved: refresh, stay on this application. */
   onReviewSuccess: () => void
+  /** The vote or skip is recorded: this application is done with. */
+  onReviewComplete?: (applicationId: string) => void
   headerExtra?: ReactNode
 }
 
 export function ApplicationDetail({
   application,
   onReviewSuccess,
+  onReviewComplete,
   headerExtra,
 }: ApplicationDetailProps) {
   const { isAdmin, isOperatorOrAbove } = useAuth()
@@ -930,6 +934,7 @@ export function ApplicationDetail({
   const handleReviewSuccess = () => {
     refetchReviews()
     onReviewSuccess()
+    onReviewComplete?.(application.id)
   }
 
   const getFieldLabel = (fieldName: string): string => {

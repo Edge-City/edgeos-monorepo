@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest"
 import {
+  fetchAllPages,
   findQueueIndex,
   idAfterReview,
+  resolveQueueTarget,
   validateReviewQueueSearch,
 } from "./reviewQueue"
 
@@ -42,5 +44,42 @@ describe("queue position", () => {
     expect(idAfterReview(apps, 0)).toBe("b")
     expect(idAfterReview(apps, 2)).toBe("b")
     expect(idAfterReview([{ id: "a" }], 0)).toBeUndefined()
+  })
+})
+
+describe("resolveQueueTarget", () => {
+  const apps = [{ id: "a" }, { id: "b" }]
+  it("keeps a linked application that is in the queue", () => {
+    expect(resolveQueueTarget(apps, "b")).toEqual({
+      kind: "show",
+      id: "b",
+      linkMissing: false,
+    })
+  })
+  it("falls back to the first application and flags a missing link", () => {
+    expect(resolveQueueTarget(apps, "zzz")).toEqual({
+      kind: "show",
+      id: "a",
+      linkMissing: true,
+    })
+    expect(resolveQueueTarget(apps, undefined)).toMatchObject({
+      linkMissing: false,
+    })
+  })
+  it("reports an emptied queue even when a link is still set", () => {
+    expect(resolveQueueTarget([], "a")).toEqual({ kind: "empty" })
+  })
+})
+
+describe("fetchAllPages", () => {
+  it("pages until the reported total, so a link past page one is found", async () => {
+    const all = Array.from({ length: 5 }, (_, i) => ({ id: String(i) }))
+    const skips: number[] = []
+    const result = await fetchAllPages(async (skip) => {
+      skips.push(skip)
+      return { results: all.slice(skip, skip + 2), total: 5 }
+    }, 2)
+    expect(result).toEqual(all)
+    expect(skips).toEqual([0, 2, 4])
   })
 })

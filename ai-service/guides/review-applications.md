@@ -16,7 +16,7 @@ roles: operator
 2. In the review sidebar, click "Approve" or "Reject", then confirm.
    - With "Weighted Voting", click "Strong Yes", "Yes", "No" or "Strong No", then "Submit Vote".
 3. The queue moves to the next application. "Previous" and "Next" navigate.
-4. The address bar carries `?application_id=<id>` for the application on screen. Send that link to a colleague who is also a reviewer to open the same application.
+4. The address bar carries `?application_id=<id>` for the application on screen; a colleague opens it with the same gathering selected, and it must be pending in their own queue.
 
 **From the list:**
 - Row ⋮ menu → "Approve" / "Reject".
