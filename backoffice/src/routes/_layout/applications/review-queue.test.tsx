@@ -14,6 +14,11 @@ const h = vi.hoisted(() => {
   }
   return {
     store,
+    auth: { isOperatorOrAbove: true },
+    workspace: {
+      isContextReady: true,
+      selectedPopupId: "popup-1" as string | null,
+    },
     queue: [] as { id: string }[],
     gate: null as Promise<void> | null,
     detail: {} as Record<string, unknown>,
@@ -55,10 +60,10 @@ vi.mock("@tanstack/react-router", () => ({
 }))
 
 vi.mock("@/contexts/WorkspaceContext", () => ({
-  useWorkspace: () => ({ isContextReady: true, selectedPopupId: "popup-1" }),
+  useWorkspace: () => h.workspace,
 }))
 vi.mock("@/hooks/useAuth", () => ({
-  default: () => ({ isOperatorOrAbove: true }),
+  default: () => h.auth,
 }))
 vi.mock("@/components/ApplicationDetail", () => ({
   ApplicationDetail: (props: {
@@ -81,13 +86,23 @@ function mount() {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: Infinity } },
   })
-  const view = render(
-    <QueryClientProvider client={client}>
-      <Page />
-    </QueryClientProvider>,
-  )
-  return { client, ...view }
+  harnessClient = client
+  const view = render(<Harness />)
+  return {
+    client,
+    unmount: view.unmount,
+    rerender: () => view.rerender(<Harness />),
+  }
 }
+
+function Harness() {
+  return (
+    <QueryClientProvider client={harnessClient}>
+      <Page />
+    </QueryClientProvider>
+  )
+}
+let harnessClient: QueryClient
 
 const current = () => screen.getByTestId("current").textContent
 const detail = () =>
@@ -101,10 +116,34 @@ beforeEach(() => {
   h.store.replaceCalls = []
   h.queue = ids("a", "b", "c")
   h.gate = null
+  h.auth = { isOperatorOrAbove: true }
+  h.workspace = { isContextReady: true, selectedPopupId: "popup-1" }
   vi.mocked(ApplicationReviewsService.listPendingReviews).mockClear()
 })
 
 describe("review queue deep link", () => {
+  it("keeps the link through a cold start until the gathering and user are known", async () => {
+    h.store.search = { application_id: "b" }
+    // Persisted selection present but the signed-in user (role) not loaded yet:
+    // the queue query is disabled and must not read as an empty queue.
+    h.auth = { isOperatorOrAbove: false }
+    const view = mount()
+    await new Promise((r) => setTimeout(r, 50))
+    expect(h.store.replaceCalls).toEqual([])
+    expect(h.store.search.application_id).toBe("b")
+    // Gathering not selected yet either.
+    h.workspace = { isContextReady: false, selectedPopupId: null }
+    view.rerender()
+    expect(h.store.replaceCalls).toEqual([])
+    // Both arrive.
+    h.auth = { isOperatorOrAbove: true }
+    h.workspace = { isContextReady: true, selectedPopupId: "popup-1" }
+    view.rerender()
+    await waitFor(() => expect(current()).toBe("b"))
+    expect(h.store.replaceCalls).toEqual([])
+    expect(h.store.search.application_id).toBe("b")
+  })
+
   it("opens the linked application and keeps the URL on it", async () => {
     h.store.search = { application_id: "b" }
     mount()

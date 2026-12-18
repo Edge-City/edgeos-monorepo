@@ -42,6 +42,7 @@ function ReviewQueuePage() {
     data: applications = [],
     isLoading,
     isFetching,
+    isSuccess,
   } = useQuery({
     queryKey: ["pending-reviews", selectedPopupId],
     queryFn: async () =>
@@ -81,10 +82,14 @@ function ReviewQueuePage() {
     }
   }, [])
 
-  // Decide only from settled data: a cached list that is still refetching can
-  // hold applications that were just reviewed.
+  // Decide only from settled data for the selected gathering. A query that is
+  // disabled (user, role or gathering still unknown) reports no data, which is
+  // "not ready", never "empty"; a cached list that is refetching can hold
+  // applications that were just reviewed.
+  const queueReady =
+    isContextReady && isOperatorOrAbove && isSuccess && !isFetching
   useEffect(() => {
-    if (!isContextReady || isLoading || isFetching) return
+    if (!queueReady) return
     const target = resolveQueueTarget(applications, linkedId)
     if (target.kind === "empty") {
       if (linkedId) showApplication(undefined)
