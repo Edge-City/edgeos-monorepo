@@ -1,10 +1,15 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { createFileRoute, Link } from "@tanstack/react-router"
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router"
 import { ArrowLeft, ArrowRight, Inbox } from "lucide-react"
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 
 import { type ApplicationPublic, ApplicationReviewsService } from "@/client"
 import { ApplicationDetail } from "@/components/ApplicationDetail"
+import {
+  findQueueIndex,
+  idAfterReview,
+  validateReviewQueueSearch,
+} from "@/components/applications/reviewQueue"
 import { EmptyState } from "@/components/Common/EmptyState"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -13,6 +18,7 @@ import useAuth from "@/hooks/useAuth"
 
 export const Route = createFileRoute("/_layout/applications/review-queue")({
   component: ReviewQueuePage,
+  validateSearch: validateReviewQueueSearch,
   head: () => ({
     meta: [{ title: "Review Queue - EdgeOS" }],
   }),
@@ -21,7 +27,10 @@ export const Route = createFileRoute("/_layout/applications/review-queue")({
 function ReviewQueuePage() {
   const { isContextReady, selectedPopupId } = useWorkspace()
   const { isOperatorOrAbove } = useAuth()
-  const [currentIndex, setCurrentIndex] = useState(0)
+  const { application_id: linkedId } = Route.useSearch()
+  const navigate = useNavigate({ from: Route.fullPath })
+  const [linkNotFound, setLinkNotFound] = useState(false)
+  const linkChecked = useRef(false)
   const queryClient = useQueryClient()
 
   const { data: pendingData, isLoading } = useQuery({
@@ -39,7 +48,25 @@ function ReviewQueuePage() {
     []) as unknown as ApplicationPublic[]
   const loaded = applications.length
   const total = pendingData?.paging?.total ?? loaded
+  const linkedIndex = findQueueIndex(applications, linkedId)
+  const currentIndex = Math.max(0, linkedIndex)
   const current = applications[currentIndex]
+
+  // Replace, not push: the queue advances on every vote or skip, and each of
+  // those would otherwise add a Back-button stop the reviewer never chose.
+  const showApplication = (id: string | undefined) =>
+    navigate({ search: { application_id: id }, replace: true })
+
+  // Keep the URL on the application being shown, and fall back to the head of
+  // the queue when the linked one isn't in this reviewer's pending list.
+  useEffect(() => {
+    if (!pendingData || !current) return
+    if (linkedId && linkedIndex < 0 && !linkChecked.current) {
+      setLinkNotFound(true)
+    }
+    linkChecked.current = true
+    if (linkedId !== current.id) showApplication(current.id)
+  })
 
   if (!isContextReady || !isOperatorOrAbove) {
     return (
@@ -103,7 +130,8 @@ function ReviewQueuePage() {
   const handleReviewed = () => {
     queryClient.invalidateQueries({ queryKey: ["pending-reviews"] })
     queryClient.invalidateQueries({ queryKey: ["applications"] })
-    setCurrentIndex((i) => Math.min(i, loaded - 2 < 0 ? 0 : loaded - 2))
+    setLinkNotFound(false)
+    showApplication(idAfterReview(applications, currentIndex))
   }
 
   return (
@@ -126,7 +154,7 @@ function ReviewQueuePage() {
         <Button
           variant="ghost"
           size="sm"
-          onClick={() => setCurrentIndex((i) => Math.max(0, i - 1))}
+          onClick={() => showApplication(applications[currentIndex - 1]?.id)}
           disabled={currentIndex === 0}
         >
           <ArrowLeft className="mr-1 h-4 w-4" />
@@ -146,13 +174,22 @@ function ReviewQueuePage() {
         <Button
           variant="ghost"
           size="sm"
-          onClick={() => setCurrentIndex((i) => Math.min(loaded - 1, i + 1))}
+          onClick={() => {
+            setLinkNotFound(false)
+            showApplication(applications[currentIndex + 1]?.id)
+          }}
           disabled={currentIndex >= loaded - 1}
         >
           Next
           <ArrowRight className="ml-1 h-4 w-4" />
         </Button>
       </div>
+
+      {linkNotFound && (
+        <p className="text-sm text-muted-foreground">
+          That application isn't in your queue.
+        </p>
+      )}
 
       <ApplicationDetail
         application={current}
