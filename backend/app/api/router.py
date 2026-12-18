@@ -8,6 +8,7 @@ from app.api import (
     ai_execution,
     api_key,
     application,
+    application_evidence,
     application_review,
     approval_strategy,
     attendee,
@@ -110,6 +111,7 @@ api_router.include_router(saved_view.router)
 api_router.include_router(approval_strategy.router)
 api_router.include_router(popup_reviewer.router)
 api_router.include_router(application_review.router)
+api_router.include_router(application_evidence.router)
 
 # Application flow resources
 api_router.include_router(application.router)

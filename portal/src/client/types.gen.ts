@@ -724,6 +724,23 @@ export type ApplicationCreate = {
 };
 
 /**
+ * Revision inputs only, serialized like the administrative applications list.
+ */
+export type ApplicationEvidenceContext = {
+    id: string;
+    tenant_id: string;
+    popup_id: string;
+    human_id: string;
+    submitted_at: (string | null);
+    updated_at: string;
+    human: EvidenceHuman;
+    custom_fields: Array<[
+        string,
+        unknown
+    ]>;
+};
+
+/**
  * Schema for creating an application fee payment.
  */
 export type ApplicationFeeCreate = {
@@ -3455,6 +3472,11 @@ export type EventVenueUpdate = {
 
 export type EventVisibility = 'public' | 'private' | 'unlisted';
 
+export type EvidenceHuman = {
+    first_name: (string | null);
+    last_name: (string | null);
+};
+
 export type ExportCatalogPublic = {
     datasets: Array<ExportDatasetPublic>;
     formats: Array<ExportFormat>;
@@ -5366,6 +5388,7 @@ export type PopupAdmin = {
     contribution_description?: (string | null);
     application_layout?: ApplicationLayout;
     events_enabled?: boolean;
+    application_ai_evidence_enabled?: boolean;
     self_check_in_enabled?: boolean;
     checkin_pass_lead_days?: (number | null);
     accommodation_min_stay?: number;
@@ -5481,6 +5504,7 @@ export type PopupCreate = {
     contribution_description?: (string | null);
     application_layout?: ApplicationLayout;
     events_enabled?: boolean;
+    application_ai_evidence_enabled?: boolean;
     self_check_in_enabled?: boolean;
     show_attendee_directory?: boolean;
     badges_enabled?: boolean;
@@ -5685,6 +5709,7 @@ export type PopupUpdate = {
     contribution_description?: (string | null);
     application_layout?: (ApplicationLayout | null);
     events_enabled?: (boolean | null);
+    application_ai_evidence_enabled?: boolean;
     self_check_in_enabled?: (boolean | null);
     show_attendee_directory?: (boolean | null);
     directory_fields?: (Array<{
@@ -8018,6 +8043,14 @@ export type ApiKeysRevokeApiKeyData = {
 };
 
 export type ApiKeysRevokeApiKeyResponse = (void);
+
+export type ApplicationEvidenceGetEvidenceContextData = {
+    applicationId: string;
+    popupId: string;
+    xTenantId?: (string | null);
+};
+
+export type ApplicationEvidenceGetEvidenceContextResponse = (ApplicationEvidenceContext);
 
 export type ApplicationReviewsListReviewsData = {
     applicationId: string;

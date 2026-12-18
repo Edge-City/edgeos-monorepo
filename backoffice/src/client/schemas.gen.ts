@@ -3669,6 +3669,70 @@ Profile fields can be provided here and will update the Human record.
 Companions (spouse/kids) can be added during initial submission.`
 } as const;
 
+export const ApplicationEvidenceContextSchema = {
+    properties: {
+        id: {
+            type: 'string',
+            format: 'uuid',
+            title: 'Id'
+        },
+        tenant_id: {
+            type: 'string',
+            format: 'uuid',
+            title: 'Tenant Id'
+        },
+        popup_id: {
+            type: 'string',
+            format: 'uuid',
+            title: 'Popup Id'
+        },
+        human_id: {
+            type: 'string',
+            format: 'uuid',
+            title: 'Human Id'
+        },
+        submitted_at: {
+            anyOf: [
+                {
+                    type: 'string',
+                    format: 'date-time'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Submitted At'
+        },
+        updated_at: {
+            type: 'string',
+            format: 'date-time',
+            title: 'Updated At'
+        },
+        human: {
+            '$ref': '#/components/schemas/EvidenceHuman'
+        },
+        custom_fields: {
+            items: {
+                prefixItems: [
+                    {
+                        type: 'string'
+                    },
+                    {}
+                ],
+                type: 'array',
+                maxItems: 2,
+                minItems: 2
+            },
+            type: 'array',
+            title: 'Custom Fields'
+        }
+    },
+    type: 'object',
+    required: ['id', 'tenant_id', 'popup_id', 'human_id', 'submitted_at', 'updated_at', 'human', 'custom_fields'],
+    title: 'ApplicationEvidenceContext',
+    description: 'Revision inputs only, serialized like the administrative applications list.'
+} as const;
+
 export const ApplicationFeeCreateSchema = {
     properties: {
         application_id: {
@@ -16451,6 +16515,36 @@ export const EventVisibilitySchema = {
     title: 'EventVisibility'
 } as const;
 
+export const EvidenceHumanSchema = {
+    properties: {
+        first_name: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'First Name'
+        },
+        last_name: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Last Name'
+        }
+    },
+    type: 'object',
+    required: ['first_name', 'last_name'],
+    title: 'EvidenceHuman'
+} as const;
+
 export const ExportCatalogPublicSchema = {
     properties: {
         datasets: {
@@ -25388,6 +25482,11 @@ export const PopupAdminSchema = {
             title: 'Events Enabled',
             default: true
         },
+        application_ai_evidence_enabled: {
+            type: 'boolean',
+            title: 'Application Ai Evidence Enabled',
+            default: false
+        },
         self_check_in_enabled: {
             type: 'boolean',
             title: 'Self Check In Enabled',
@@ -26254,6 +26353,11 @@ export const PopupCreateSchema = {
             type: 'boolean',
             title: 'Events Enabled',
             default: true
+        },
+        application_ai_evidence_enabled: {
+            type: 'boolean',
+            title: 'Application Ai Evidence Enabled',
+            default: false
         },
         self_check_in_enabled: {
             type: 'boolean',
@@ -27727,6 +27831,11 @@ export const PopupUpdateSchema = {
                 }
             ],
             title: 'Events Enabled'
+        },
+        application_ai_evidence_enabled: {
+            type: 'boolean',
+            title: 'Application Ai Evidence Enabled',
+            default: false
         },
         self_check_in_enabled: {
             anyOf: [

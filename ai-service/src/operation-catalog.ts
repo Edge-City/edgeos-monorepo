@@ -153,6 +153,7 @@ const EXCLUDED_TAGS = new Set([
   "ai-conversations",
   "ai-executions",
   "api-keys",
+  "application-evidence",
   "auth",
   "checkout",
   "custom-exports",
