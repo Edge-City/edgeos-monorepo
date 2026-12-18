@@ -976,11 +976,11 @@
     "banner_action": "Review and sign",
     "passes_outstanding_one": "{{count}} person still needs to sign.",
     "passes_outstanding_other": "{{count}} people still need to sign.",
-    "passes_ok": "Everyone has signed.",
+    "passes_ok": "No waivers left for you to sign.",
     "passes_view": "View waiver",
-    "checkin_prompt_one": "{{count}} person still needs to sign the waiver.",
-    "checkin_prompt_other": "{{count}} people still need to sign the waiver.",
-    "checkin_ok": "The waiver is signed."
+    "checkin_prompt_one": "{{count}} person you can check in still needs to sign the waiver.",
+    "checkin_prompt_other": "{{count}} people you can check in still need to sign the waiver.",
+    "checkin_ok": "Waivers are complete for everyone you can check in now."
   },
   "sidebar": {
     "your_participation": "Your Participation",
