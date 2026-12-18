@@ -6,6 +6,7 @@ import {
   type ApplicationEvidencePublic,
   ApplicationEvidenceService,
   type EvidenceItem,
+  type EvidenceOverall,
   type EvidenceQuestion,
 } from "@/client"
 import { Button } from "@/components/ui/button"
@@ -233,6 +234,13 @@ function Heading({ children }: { children: React.ReactNode }) {
   )
 }
 
+/** Overall is server-computed; coverage is always shown with it. */
+export function formatOverall(overall: EvidenceOverall): string {
+  const score =
+    overall.score === null ? "Unknown" : `${overall.score.toFixed(1)}/10`
+  return `${score} from ${overall.scored_count} of ${overall.question_count} questions`
+}
+
 function Report({
   report,
   applicationId,
@@ -245,6 +253,12 @@ function Report({
 
   return (
     <div className="space-y-6">
+      <p className="flex items-baseline justify-between gap-3 text-sm">
+        <span className="font-medium">Overall</span>
+        <span className="font-mono tabular-nums">
+          {formatOverall(report.overall)}
+        </span>
+      </p>
       <div className="space-y-4">
         <Summary
           title="Organization"

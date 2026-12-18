@@ -10,6 +10,7 @@ import {
 } from "@/client"
 import {
   ApplicationAiEvidence,
+  formatOverall,
   formatScore,
   groupQuestions,
   safeHttpUrl,
@@ -31,6 +32,7 @@ vi.mock("@/contexts/WorkspaceContext", () => ({
 }))
 
 const report: ApplicationEvidencePublic = {
+  overall: { score: 7.5, scored_count: 2, question_count: 3, min_scored: 5 },
   organization: { summary: "Runs repair clinics.", evidence_ids: ["org"] },
   plans: null,
   items: [
@@ -110,6 +112,19 @@ describe("helpers", () => {
     expect(formatScore(null)).toBe("Unknown")
   })
 
+  it("always shows overall with its coverage", () => {
+    const base = { question_count: 20, min_scored: 5 }
+    expect(formatOverall({ ...base, score: 6.8, scored_count: 12 })).toBe(
+      "6.8/10 from 12 of 20 questions",
+    )
+    expect(formatOverall({ ...base, score: 0, scored_count: 6 })).toBe(
+      "0.0/10 from 6 of 20 questions",
+    )
+    expect(formatOverall({ ...base, score: null, scored_count: 2 })).toBe(
+      "Unknown from 2 of 20 questions",
+    )
+  })
+
   it("only links http(s)", () => {
     expect(safeHttpUrl("https://example.org/a")).toBe("https://example.org/a")
     expect(safeHttpUrl("javascript:alert(1)")).toBeNull()
@@ -133,6 +148,7 @@ describe("ApplicationAiEvidence", () => {
 
     expect(await screen.findByText("Practical offer?")).toBeInTheDocument()
     expect(screen.getByText("0/10")).toBeInTheDocument()
+    expect(screen.getByText("7.5/10 from 2 of 3 questions")).toBeInTheDocument()
     expect(
       screen.getByText("Unknown", { selector: "span" }),
     ).toBeInTheDocument()

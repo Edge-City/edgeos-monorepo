@@ -5,10 +5,12 @@ from pydantic import (
     BaseModel,
     Field,
     HttpUrl,
+    computed_field,
     field_validator,
     model_validator,
 )
 
+MIN_SCORED = 5
 EvidenceId = Annotated[str, Field(min_length=1, max_length=64)]
 EvidenceLabel = Annotated[str, Field(min_length=1, max_length=128)]
 QuestionText = Annotated[str, Field(min_length=1, max_length=512)]
@@ -44,7 +46,9 @@ class EvidenceQuestion(BaseModel):
         return value
 
 
-class ApplicationEvidencePublic(BaseModel):
+class ApplicationEvidenceReport(BaseModel):
+    """Stored report. Producer-supplied aggregates are ignored."""
+
     organization: EvidenceSummary | None
     plans: EvidenceSummary | None
     items: list[EvidenceItem] = Field(max_length=100)
@@ -74,3 +78,35 @@ class ApplicationEvidencePublic(BaseModel):
             ):
                 raise ValueError("Scores require verified evidence")
         return self
+
+
+class EvidenceOverall(BaseModel):
+    score: float | None
+    scored_count: int
+    question_count: int
+    min_scored: int
+
+
+class ApplicationEvidencePublic(ApplicationEvidenceReport):
+    @computed_field
+    @property
+    def overall(self) -> EvidenceOverall:
+        """Mean of scored questions, with coverage even below the threshold."""
+        scored_count = total_tenths = 0
+        for question in self.questions:
+            if question.score is not None:
+                scored_count += 1
+                total_tenths += round(question.score * 10)
+
+        score = None
+        if scored_count >= MIN_SCORED:
+            # Inputs have at most one decimal. Round half up in integer tenths
+            # so binary floating-point error cannot change a tie.
+            mean_tenths = (total_tenths + scored_count // 2) // scored_count
+            score = mean_tenths / 10
+        return EvidenceOverall(
+            score=score,
+            scored_count=scored_count,
+            question_count=len(self.questions),
+            min_scored=MIN_SCORED,
+        )

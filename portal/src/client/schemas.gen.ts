@@ -3739,10 +3739,15 @@ export const ApplicationEvidencePublicSchema = {
             maxLength: 128,
             minLength: 1,
             title: 'Scoring Model'
+        },
+        overall: {
+            '$ref': '#/components/schemas/EvidenceOverall',
+            description: 'Mean of scored questions, with coverage even below the threshold.',
+            readOnly: true
         }
     },
     type: 'object',
-    required: ['organization', 'plans', 'items', 'questions', 'follow_ups', 'rubric_version', 'generated_at', 'evidence_model', 'scoring_model'],
+    required: ['organization', 'plans', 'items', 'questions', 'follow_ups', 'rubric_version', 'generated_at', 'evidence_model', 'scoring_model', 'overall'],
     title: 'ApplicationEvidencePublic'
 } as const;
 
@@ -16693,6 +16698,37 @@ export const EvidenceItemSchema = {
     type: 'object',
     required: ['id', 'claim', 'source_title', 'source_url', 'excerpt', 'verified'],
     title: 'EvidenceItem'
+} as const;
+
+export const EvidenceOverallSchema = {
+    properties: {
+        score: {
+            anyOf: [
+                {
+                    type: 'number'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Score'
+        },
+        scored_count: {
+            type: 'integer',
+            title: 'Scored Count'
+        },
+        question_count: {
+            type: 'integer',
+            title: 'Question Count'
+        },
+        min_scored: {
+            type: 'integer',
+            title: 'Min Scored'
+        }
+    },
+    type: 'object',
+    required: ['score', 'scored_count', 'question_count', 'min_scored'],
+    title: 'EvidenceOverall'
 } as const;
 
 export const EvidenceQuestionSchema = {

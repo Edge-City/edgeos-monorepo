@@ -17,6 +17,10 @@ vi.mock("@/components/profile/ProfileCompletionReminder", () => ({
   default: () => <div data-testid="profile-completion-reminder" />,
 }))
 
+vi.mock("@/components/consent/ConsentGate", () => ({
+  default: () => null,
+}))
+
 vi.mock("@/components/waivers/WaiverReminder", () => ({
   default: () => null,
 }))

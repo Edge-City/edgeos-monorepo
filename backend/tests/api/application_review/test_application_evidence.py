@@ -134,10 +134,64 @@ def test_report_is_read_only_and_unknown_is_not_zero(
     db.commit()
     result = client.get(_url(enabled), headers=headers)
     assert result.status_code == 200
-    assert result.json() == original
+    assert result.json() == {
+        **original,
+        "overall": {
+            "score": None,
+            "scored_count": 0 if score is None else 1,
+            "question_count": 2,
+            "min_scored": 5,
+        },
+    }
     assert "no-store" in result.headers["cache-control"]
     for method in ("POST", "PUT", "PATCH", "DELETE"):
         assert client.request(method, _url(enabled), headers=headers).status_code == 405
+
+
+@pytest.mark.parametrize(
+    "scores,scored_count,expected",
+    [
+        ([None] * 20, 0, None),
+        ([10, 10, 10, 10, None], 4, None),
+        ([0, 7, 8, 9, 10, None], 5, 6.8),
+        ([0] * 5, 5, 0),
+        ([6.7, 6.7, 6.7, 6.7, 6.9], 5, 6.7),
+        ([6.7, 6.7, 6.7, 6.8, 6.8, 6.8], 6, 6.8),
+        ([6.8] * 12 + [None] * 8, 12, 6.8),
+    ],
+)
+def test_overall_is_computed_from_scored_questions_only(
+    client, db, enabled, report, admin_token_tenant_a, scores, scored_count, expected
+):
+    first = report.report["questions"][0]
+    stored = {
+        **report.report,
+        "questions": [
+            {**first, "key": str(index), "score": score}
+            for index, score in enumerate(scores)
+        ],
+        "overall": {
+            "score": 10,
+            "scored_count": 20,
+            "question_count": 20,
+            "min_scored": 1,
+        },
+        "aggregate": 10,
+    }
+    report.report = stored
+    db.commit()
+    response = client.get(_url(enabled), headers=_headers(admin_token_tenant_a))
+    assert response.status_code == 200
+    result = response.json()
+    assert result["overall"] == {
+        "score": expected,
+        "scored_count": scored_count,
+        "question_count": len(scores),
+        "min_scored": 5,
+    }
+    assert "aggregate" not in result
+    db.refresh(report)
+    assert report.report == stored
 
 
 def test_no_report_and_draft(client, db, enabled, admin_token_tenant_a):
@@ -219,7 +273,15 @@ def test_override_requires_exact_flow_reviewer(
     assert client.get(url, headers=headers).status_code == 404
     assignment.sales_flow_id = flow.id
     db.commit()
-    assert client.get(url, headers=headers).json() == report.report
+    assert client.get(url, headers=headers).json() == {
+        **report.report,
+        "overall": {
+            "score": None,
+            "scored_count": 1,
+            "question_count": 2,
+            "min_scored": 5,
+        },
+    }
     assert client.get(url, headers=_headers(admin_token_tenant_a)).status_code == 404
 
 

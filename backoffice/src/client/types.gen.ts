@@ -733,6 +733,10 @@ export type ApplicationEvidencePublic = {
     generated_at: string;
     evidence_model: string;
     scoring_model: string;
+    /**
+     * Mean of scored questions, with coverage even below the threshold.
+     */
+    readonly overall: EvidenceOverall;
 };
 
 /**
@@ -3491,6 +3495,13 @@ export type EvidenceItem = {
     source_url: (string | null);
     excerpt: (string | null);
     verified: boolean;
+};
+
+export type EvidenceOverall = {
+    score: (number | null);
+    scored_count: number;
+    question_count: number;
+    min_scored: number;
 };
 
 export type EvidenceQuestion = {
