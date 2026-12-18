@@ -39,6 +39,7 @@ class MemoryTransport(Transport):
         ("POST", "/api/v1/waivers"),
         ("POST", "/api/v1/waivers/my/sign"),
         ("GET", "/api/v1/check-ins/my/synthetic-popup/options"),
+        ("POST", "/mount/api/v1/attendees/check-in/synthetic-ticket"),
     ],
 )
 def test_sentry_envelope_excludes_waiver_evidence(method, path, monkeypatch):
@@ -130,6 +131,7 @@ def test_sentry_envelope_excludes_waiver_evidence(method, path, monkeypatch):
     serialized = b"".join(envelope.serialize() for envelope in transport.envelopes)
     for marker in (
         b"synthetic-search",
+        b"synthetic-ticket",
         b"synthetic-waiver-name",
         b"2008-11-12",
         b"synthetic-guardian",
@@ -151,6 +153,7 @@ def test_sentry_envelope_excludes_waiver_evidence(method, path, monkeypatch):
         ("/mount/api/v1/check-ins/my/synthetic-popup/options", False),
         ("/api/v1/check-ins/my/synthetic-popup", True),
         ("/api/v1/check-ins/my/synthetic-popup/options-extra", True),
+        ("/api/v1/attendees/check-in/code/extra", True),
         ("/api/v1/waivers-summary", True),
     ],
 )
@@ -168,6 +171,23 @@ def test_uvicorn_query_redaction_is_limited_to_waiver_routes(path, keep_query):
     assert ("synthetic@example.com" in record.getMessage()) is keep_query
     assert f"GET {path}" in record.getMessage()
     assert record.getMessage().endswith("200")
+
+
+@pytest.mark.parametrize("suffix", ["", "/?search=synthetic"])
+def test_uvicorn_redacts_scanner_ticket(suffix):
+    path = f"/mount/api/v1/attendees/check-in/synthetic-ticket{suffix}"
+    record = logging.LogRecord(
+        "uvicorn.access",
+        logging.INFO,
+        __file__,
+        1,
+        '%s - "%s %s HTTP/%s" %d',
+        ("127.0.0.1:1", "POST", path, "1.1", 200),
+        None,
+    )
+    assert WaiverAccessLogFilter().filter(record)
+    assert "synthetic" not in record.getMessage()
+    assert "POST /api/v1/attendees/check-in/{code}" in record.getMessage()
 
 
 @pytest.mark.parametrize(

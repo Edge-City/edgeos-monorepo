@@ -14,6 +14,9 @@ _PREFIX = f"{settings.API_V1_STR}/waivers"
 _CHECK_IN_OPTIONS_PATH = re.compile(
     rf"{re.escape(settings.API_V1_STR)}/check-ins/my/[^/]+/options/?$"
 )
+_SCANNER_PATH = re.compile(
+    rf"{re.escape(settings.API_V1_STR)}/attendees/check-in/[^/]+/?$"
+)
 _IN_WAIVER_REQUEST: ContextVar[bool] = ContextVar("in_waiver_request", default=False)
 _EVENT_FIELDS = frozenset(
     {"event_id", "timestamp", "platform", "level", "environment", "release", "sdk"}
@@ -27,6 +30,7 @@ def _is_waiver_path(path: str) -> bool:
         path.endswith(_PREFIX)
         or f"{_PREFIX}/" in path
         or _CHECK_IN_OPTIONS_PATH.search(path) is not None
+        or _SCANNER_PATH.search(path) is not None
     )
 
 
@@ -88,14 +92,18 @@ def drop_waiver_log(log: Log, _hint: Hint) -> Log | None:
 
 
 class WaiverAccessLogFilter(logging.Filter):
-    """Match Uvicorn's access-record arguments, keeping the path and status."""
+    """Remove waiver queries and scanner ticket codes from Uvicorn access logs."""
 
     def filter(self, record: logging.LogRecord) -> bool:
         args = record.args
         if isinstance(args, tuple) and len(args) == 5 and isinstance(args[2], str):
             path, separator, _ = args[2].partition("?")
-            if separator and _is_waiver_path(unquote(path)):
-                record.args = (args[0], args[1], path, args[3], args[4])
+            decoded = unquote(path)
+            if _SCANNER_PATH.search(decoded):
+                path = f"{settings.API_V1_STR}/attendees/check-in/{{code}}"
+            elif not separator or not _is_waiver_path(decoded):
+                return True
+            record.args = (args[0], args[1], path, args[3], args[4])
         return True
 
 
