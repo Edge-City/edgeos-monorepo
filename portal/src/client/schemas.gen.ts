@@ -12962,7 +12962,7 @@ export const EmailTemplatePublicSchema = {
 
 export const EmailTemplateTypeSchema = {
     type: 'string',
-    enum: ['login_code_user', 'login_code_human', 'application_received', 'application_accepted', 'application_rejected', 'application_accepted_with_discount', 'application_accepted_with_incentive', 'application_accepted_scholarship_rejected', 'payment_confirmed', 'abandoned_cart', 'purchase_reminder', 'abandoned_application', 'edit_passes_confirmed', 'event_invitation', 'event_host_message', 'event_updated', 'event_cancelled', 'event_rsvp_cancelled', 'event_approval_approved', 'event_approval_rejected', 'check_in_pass'],
+    enum: ['login_code_user', 'login_code_human', 'application_received', 'application_accepted', 'application_rejected', 'application_accepted_with_discount', 'application_accepted_with_incentive', 'application_accepted_scholarship_rejected', 'payment_confirmed', 'abandoned_cart', 'purchase_reminder', 'abandoned_application', 'edit_passes_confirmed', 'event_invitation', 'event_host_message', 'event_updated', 'event_cancelled', 'event_rsvp_cancelled', 'event_approval_approved', 'event_approval_rejected', 'check_in_pass', 'waiver_signed', 'waiver_reminder'],
     title: 'EmailTemplateType'
 } as const;
 
@@ -20825,6 +20825,175 @@ export const KeyMetricsSchema = {
     description: 'Top-level KPI cards with derived metrics.'
 } as const;
 
+export const KioskDoorLookupSchema = {
+    properties: {
+        code: {
+            anyOf: [
+                {
+                    type: 'string',
+                    maxLength: 128,
+                    minLength: 1,
+                    pattern: '^[^\\x00]+$'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Code'
+        },
+        attendee_id: {
+            anyOf: [
+                {
+                    type: 'string',
+                    format: 'uuid'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Attendee Id'
+        }
+    },
+    additionalProperties: false,
+    type: 'object',
+    title: 'KioskDoorLookup'
+} as const;
+
+export const KioskHandoffSchema = {
+    properties: {
+        version: {
+            '$ref': '#/components/schemas/WaiverVersionPublic'
+        },
+        attendee: {
+            '$ref': '#/components/schemas/WaiverDoorStatus'
+        }
+    },
+    type: 'object',
+    required: ['version', 'attendee'],
+    title: 'KioskHandoff'
+} as const;
+
+export const KioskHandoffRequestSchema = {
+    properties: {
+        attendee_id: {
+            type: 'string',
+            format: 'uuid',
+            title: 'Attendee Id'
+        },
+        version_id: {
+            type: 'string',
+            format: 'uuid',
+            title: 'Version Id'
+        },
+        content_sha256: {
+            type: 'string',
+            pattern: '^[a-f0-9]{64}$',
+            title: 'Content Sha256'
+        }
+    },
+    additionalProperties: false,
+    type: 'object',
+    required: ['attendee_id', 'version_id', 'content_sha256'],
+    title: 'KioskHandoffRequest'
+} as const;
+
+export const KioskHandoffTokenSchema = {
+    properties: {
+        grant: {
+            type: 'string',
+            title: 'Grant'
+        },
+        expires_at: {
+            type: 'string',
+            format: 'date-time',
+            title: 'Expires At'
+        }
+    },
+    type: 'object',
+    required: ['grant', 'expires_at'],
+    title: 'KioskHandoffToken'
+} as const;
+
+export const KioskPINSchema = {
+    properties: {
+        pin: {
+            type: 'string',
+            maxLength: 12,
+            minLength: 6,
+            pattern: '^[0-9]+$',
+            title: 'Pin'
+        }
+    },
+    additionalProperties: false,
+    type: 'object',
+    required: ['pin'],
+    title: 'KioskPIN'
+} as const;
+
+export const KioskSearchSchema = {
+    properties: {
+        search: {
+            type: 'string',
+            maxLength: 255,
+            minLength: 2,
+            pattern: '^[^\\x00]+$',
+            title: 'Search'
+        },
+        limit: {
+            type: 'integer',
+            maximum: 20,
+            minimum: 1,
+            title: 'Limit',
+            default: 20
+        }
+    },
+    additionalProperties: false,
+    type: 'object',
+    required: ['search'],
+    title: 'KioskSearch'
+} as const;
+
+export const KioskSessionTokenSchema = {
+    properties: {
+        unlocked_until: {
+            type: 'string',
+            format: 'date-time',
+            title: 'Unlocked Until'
+        },
+        version: {
+            '$ref': '#/components/schemas/WaiverVersionPublic'
+        },
+        token: {
+            type: 'string',
+            title: 'Token'
+        },
+        expires_at: {
+            type: 'string',
+            format: 'date-time',
+            title: 'Expires At'
+        }
+    },
+    type: 'object',
+    required: ['unlocked_until', 'version', 'token', 'expires_at'],
+    title: 'KioskSessionToken'
+} as const;
+
+export const KioskUnlockSchema = {
+    properties: {
+        unlocked_until: {
+            type: 'string',
+            format: 'date-time',
+            title: 'Unlocked Until'
+        },
+        version: {
+            '$ref': '#/components/schemas/WaiverVersionPublic'
+        }
+    },
+    type: 'object',
+    required: ['unlocked_until', 'version'],
+    title: 'KioskUnlock'
+} as const;
+
 export const LandingModeSchema = {
     type: 'string',
     enum: ['portal', 'checkout'],
@@ -20834,6 +21003,510 @@ export const LandingModeSchema = {
 - portal: standard portal experience (default for all tenants).
 - checkout: custom domain opens the active direct-sale popup checkout directly.
 Extensible for future modes (e.g. splash, events) without schema changes.`
+} as const;
+
+export const LegacyApprovalSchema = {
+    properties: {
+        expected_attendee_id: {
+            type: 'string',
+            format: 'uuid',
+            title: 'Expected Attendee Id'
+        },
+        expected_archive_sha256: {
+            type: 'string',
+            pattern: '^[a-f0-9]{64}$',
+            title: 'Expected Archive Sha256'
+        },
+        expected_cutoff_version_id: {
+            anyOf: [
+                {
+                    type: 'string',
+                    format: 'uuid'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Expected Cutoff Version Id'
+        }
+    },
+    additionalProperties: false,
+    type: 'object',
+    required: ['expected_attendee_id', 'expected_archive_sha256', 'expected_cutoff_version_id'],
+    title: 'LegacyApproval'
+} as const;
+
+export const LegacyAttendeeResultSchema = {
+    properties: {
+        attendee_id: {
+            type: 'string',
+            format: 'uuid',
+            title: 'Attendee Id'
+        },
+        name: {
+            type: 'string',
+            title: 'Name'
+        }
+    },
+    type: 'object',
+    required: ['attendee_id', 'name'],
+    title: 'LegacyAttendeeResult'
+} as const;
+
+export const LegacyAttendeeSearchSchema = {
+    properties: {
+        search: {
+            type: 'string',
+            maxLength: 255,
+            minLength: 1,
+            pattern: '^[^\\x00-\\x1f\\x7f]+$',
+            title: 'Search'
+        },
+        limit: {
+            type: 'integer',
+            maximum: 200,
+            minimum: 1,
+            title: 'Limit',
+            default: 20
+        }
+    },
+    additionalProperties: false,
+    type: 'object',
+    required: ['search'],
+    title: 'LegacyAttendeeSearch'
+} as const;
+
+export const LegacyCandidateSchema = {
+    properties: {
+        attendee_id: {
+            type: 'string',
+            format: 'uuid',
+            title: 'Attendee Id'
+        },
+        score: {
+            type: 'integer',
+            title: 'Score'
+        },
+        matched_on: {
+            items: {
+                type: 'string',
+                enum: ['name', 'email', 'date_of_birth']
+            },
+            type: 'array',
+            title: 'Matched On'
+        },
+        attendee_name: {
+            type: 'string',
+            title: 'Attendee Name'
+        }
+    },
+    type: 'object',
+    required: ['attendee_id', 'score', 'matched_on', 'attendee_name'],
+    title: 'LegacyCandidate'
+} as const;
+
+export const LegacyImportReportSchema = {
+    properties: {
+        imported: {
+            type: 'integer',
+            title: 'Imported'
+        },
+        duplicates: {
+            type: 'integer',
+            title: 'Duplicates'
+        },
+        invalid: {
+            type: 'integer',
+            title: 'Invalid'
+        },
+        pdfs_linked: {
+            type: 'integer',
+            title: 'Pdfs Linked'
+        },
+        rows: {
+            items: {
+                '$ref': '#/components/schemas/LegacyRowResult'
+            },
+            type: 'array',
+            title: 'Rows'
+        },
+        pdf_issues: {
+            items: {
+                '$ref': '#/components/schemas/LegacyPDFIssue'
+            },
+            type: 'array',
+            title: 'Pdf Issues'
+        }
+    },
+    type: 'object',
+    required: ['imported', 'duplicates', 'invalid', 'pdfs_linked', 'rows', 'pdf_issues'],
+    title: 'LegacyImportReport'
+} as const;
+
+export const LegacyManualMatchSchema = {
+    properties: {
+        expected_attendee_id: {
+            anyOf: [
+                {
+                    type: 'string',
+                    format: 'uuid'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Expected Attendee Id'
+        },
+        expected_approval_revision: {
+            type: 'string',
+            format: 'uuid',
+            title: 'Expected Approval Revision'
+        },
+        attendee_id: {
+            type: 'string',
+            format: 'uuid',
+            title: 'Attendee Id'
+        }
+    },
+    additionalProperties: false,
+    type: 'object',
+    required: ['expected_attendee_id', 'expected_approval_revision', 'attendee_id'],
+    title: 'LegacyManualMatch'
+} as const;
+
+export const LegacyMatchSchema = {
+    properties: {
+        attendee_id: {
+            type: 'string',
+            format: 'uuid',
+            title: 'Attendee Id'
+        }
+    },
+    type: 'object',
+    required: ['attendee_id'],
+    title: 'LegacyMatch'
+} as const;
+
+export const LegacyPDFIssueSchema = {
+    properties: {
+        file: {
+            type: 'integer',
+            title: 'File'
+        },
+        issue: {
+            type: 'string',
+            enum: ['invalid_filename', 'no_participant_row', 'duplicate_pdf', 'invalid_pdf', 'invalid_archive_entry', 'pdf_conflict'],
+            title: 'Issue'
+        }
+    },
+    type: 'object',
+    required: ['file', 'issue'],
+    title: 'LegacyPDFIssue'
+} as const;
+
+export const LegacyParticipantSchema = {
+    properties: {
+        first_name: {
+            type: 'string',
+            title: 'First Name'
+        },
+        middle_name: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Middle Name'
+        },
+        last_name: {
+            type: 'string',
+            title: 'Last Name'
+        },
+        date_of_birth: {
+            type: 'string',
+            format: 'date',
+            title: 'Date Of Birth'
+        },
+        signed_at: {
+            type: 'string',
+            format: 'date-time',
+            title: 'Signed At'
+        },
+        photo_consent: {
+            anyOf: [
+                {
+                    type: 'boolean'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Photo Consent'
+        },
+        guardian_name: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Guardian Name'
+        },
+        email: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Email'
+        },
+        event_name: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Event Name'
+        },
+        template_name: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Template Name'
+        },
+        source_status: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Source Status'
+        }
+    },
+    type: 'object',
+    required: ['first_name', 'last_name', 'date_of_birth', 'signed_at'],
+    title: 'LegacyParticipant'
+} as const;
+
+export const LegacyRecordsSchema = {
+    properties: {
+        results: {
+            items: {
+                '$ref': '#/components/schemas/LegacyWaiverPublic'
+            },
+            type: 'array',
+            title: 'Results'
+        },
+        total: {
+            type: 'integer',
+            title: 'Total'
+        }
+    },
+    type: 'object',
+    required: ['results', 'total'],
+    title: 'LegacyRecords'
+} as const;
+
+export const LegacyRejectSchema = {
+    properties: {
+        expected_attendee_id: {
+            anyOf: [
+                {
+                    type: 'string',
+                    format: 'uuid'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Expected Attendee Id'
+        },
+        expected_approval_revision: {
+            type: 'string',
+            format: 'uuid',
+            title: 'Expected Approval Revision'
+        },
+        reason: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Reason'
+        }
+    },
+    additionalProperties: false,
+    type: 'object',
+    required: ['expected_attendee_id', 'expected_approval_revision'],
+    title: 'LegacyReject'
+} as const;
+
+export const LegacyRowResultSchema = {
+    properties: {
+        row: {
+            type: 'integer',
+            title: 'Row'
+        },
+        outcome: {
+            type: 'string',
+            enum: ['imported', 'duplicate', 'invalid'],
+            title: 'Outcome'
+        },
+        issue: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Issue'
+        }
+    },
+    type: 'object',
+    required: ['row', 'outcome'],
+    title: 'LegacyRowResult'
+} as const;
+
+export const LegacyWaiverPublicSchema = {
+    properties: {
+        id: {
+            type: 'string',
+            format: 'uuid',
+            title: 'Id'
+        },
+        approval_revision: {
+            type: 'string',
+            format: 'uuid',
+            title: 'Approval Revision'
+        },
+        source_waiver_id: {
+            type: 'string',
+            title: 'Source Waiver Id'
+        },
+        participant: {
+            anyOf: [
+                {
+                    '$ref': '#/components/schemas/LegacyParticipant'
+                },
+                {
+                    type: 'null'
+                }
+            ]
+        },
+        status: {
+            type: 'string',
+            enum: ['unmatched', 'proposed', 'legacy', 'rejected'],
+            title: 'Status'
+        },
+        proposals: {
+            items: {
+                '$ref': '#/components/schemas/LegacyCandidate'
+            },
+            type: 'array',
+            title: 'Proposals'
+        },
+        matched_attendee_id: {
+            anyOf: [
+                {
+                    type: 'string',
+                    format: 'uuid'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Matched Attendee Id'
+        },
+        matched_attendee_name: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Matched Attendee Name'
+        },
+        matched_at: {
+            anyOf: [
+                {
+                    type: 'string',
+                    format: 'date-time'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Matched At'
+        },
+        coverage_verified_at: {
+            anyOf: [
+                {
+                    type: 'string',
+                    format: 'date-time'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Coverage Verified At'
+        },
+        coverage_unverifiable: {
+            type: 'boolean',
+            title: 'Coverage Unverifiable'
+        },
+        original_pdf_sha256: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Original Pdf Sha256'
+        },
+        current_cutoff_version_id: {
+            anyOf: [
+                {
+                    type: 'string',
+                    format: 'uuid'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Current Cutoff Version Id'
+        }
+    },
+    type: 'object',
+    required: ['id', 'approval_revision', 'source_waiver_id', 'participant', 'status', 'proposals', 'matched_attendee_id', 'matched_attendee_name', 'matched_at', 'coverage_verified_at', 'coverage_unverifiable', 'original_pdf_sha256', 'current_cutoff_version_id'],
+    title: 'LegacyWaiverPublic'
 } as const;
 
 export const ListModelSchema = {
@@ -25393,6 +26066,11 @@ export const PopupAdminSchema = {
             title: 'Self Check In Enabled',
             default: false
         },
+        waivers_enabled: {
+            type: 'boolean',
+            title: 'Waivers Enabled',
+            default: false
+        },
         checkin_pass_lead_days: {
             anyOf: [
                 {
@@ -25746,6 +26424,11 @@ export const PopupCheckInPublicSchema = {
         self_check_in_enabled: {
             type: 'boolean',
             title: 'Self Check In Enabled',
+            default: false
+        },
+        waivers_enabled: {
+            type: 'boolean',
+            title: 'Waivers Enabled',
             default: false
         }
     },
@@ -26258,6 +26941,11 @@ export const PopupCreateSchema = {
         self_check_in_enabled: {
             type: 'boolean',
             title: 'Self Check In Enabled',
+            default: false
+        },
+        waivers_enabled: {
+            type: 'boolean',
+            title: 'Waivers Enabled',
             default: false
         },
         show_attendee_directory: {
@@ -26899,6 +27587,11 @@ export const PopupPublicSchema = {
             type: 'boolean',
             title: 'Events Enabled',
             default: true
+        },
+        waivers_enabled: {
+            type: 'boolean',
+            title: 'Waivers Enabled',
+            default: false
         },
         accommodation_min_stay: {
             type: 'integer',
@@ -27738,6 +28431,17 @@ export const PopupUpdateSchema = {
                 }
             ],
             title: 'Self Check In Enabled'
+        },
+        waivers_enabled: {
+            anyOf: [
+                {
+                    type: 'boolean'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Waivers Enabled'
         },
         show_attendee_directory: {
             anyOf: [
@@ -33130,6 +33834,20 @@ export const SelfCheckInOptionsSchema = {
             },
             type: 'array',
             title: 'Tickets'
+        },
+        waiver_statuses: {
+            anyOf: [
+                {
+                    items: {
+                        '$ref': '#/components/schemas/WaiverStatus'
+                    },
+                    type: 'array'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Waiver Statuses'
         }
     },
     type: 'object',
@@ -33550,6 +34268,27 @@ export const StaffTicketPublicSchema = {
                 }
             ],
             title: 'Last Scan At'
+        },
+        waiver_status: {
+            anyOf: [
+                {
+                    '$ref': '#/components/schemas/WaiverStatus'
+                },
+                {
+                    type: 'null'
+                }
+            ]
+        },
+        waiver_required: {
+            anyOf: [
+                {
+                    type: 'boolean'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Waiver Required'
         }
     },
     type: 'object',
@@ -38063,4 +38802,1506 @@ export const VoidCheckInRequestSchema = {
     type: 'object',
     required: ['profile_id', 'reason'],
     title: 'VoidCheckInRequest'
+} as const;
+
+export const WaiverAcknowledgmentSchema = {
+    properties: {
+        id: {
+            type: 'string',
+            maxLength: 64,
+            minLength: 1,
+            pattern: '^[a-zA-Z0-9_-]+$',
+            title: 'Id'
+        },
+        text: {
+            type: 'string',
+            maxLength: 12000,
+            title: 'Text'
+        }
+    },
+    additionalProperties: false,
+    type: 'object',
+    required: ['id', 'text'],
+    title: 'WaiverAcknowledgment'
+} as const;
+
+export const WaiverClauseSchema = {
+    properties: {
+        id: {
+            type: 'string',
+            maxLength: 64,
+            minLength: 1,
+            pattern: '^[a-zA-Z0-9_-]+$',
+            title: 'Id'
+        },
+        heading: {
+            type: 'string',
+            maxLength: 255,
+            title: 'Heading'
+        },
+        body: {
+            type: 'string',
+            maxLength: 12000,
+            title: 'Body'
+        }
+    },
+    additionalProperties: false,
+    type: 'object',
+    required: ['id', 'heading', 'body'],
+    title: 'WaiverClause'
+} as const;
+
+export const WaiverContentSchema = {
+    properties: {
+        title: {
+            type: 'string',
+            maxLength: 255,
+            title: 'Title'
+        },
+        intro: {
+            type: 'string',
+            maxLength: 12000,
+            title: 'Intro'
+        },
+        clauses: {
+            items: {
+                '$ref': '#/components/schemas/WaiverClause'
+            },
+            type: 'array',
+            maxItems: 30,
+            minItems: 1,
+            title: 'Clauses'
+        },
+        closing: {
+            type: 'string',
+            maxLength: 12000,
+            title: 'Closing'
+        },
+        esign_notice: {
+            type: 'string',
+            maxLength: 12000,
+            title: 'Esign Notice'
+        },
+        guardian_notice: {
+            type: 'string',
+            maxLength: 12000,
+            title: 'Guardian Notice'
+        },
+        photo_prompt: {
+            anyOf: [
+                {
+                    type: 'string',
+                    maxLength: 12000
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Photo Prompt'
+        },
+        required_acknowledgments: {
+            items: {
+                '$ref': '#/components/schemas/WaiverAcknowledgment'
+            },
+            type: 'array',
+            maxItems: 20,
+            title: 'Required Acknowledgments'
+        },
+        pending_counsel_review: {
+            type: 'boolean',
+            title: 'Pending Counsel Review',
+            default: false
+        }
+    },
+    additionalProperties: false,
+    type: 'object',
+    required: ['title', 'intro', 'clauses', 'closing', 'esign_notice', 'guardian_notice'],
+    title: 'WaiverContent'
+} as const;
+
+export const WaiverDoorStatusSchema = {
+    properties: {
+        attendee_id: {
+            type: 'string',
+            format: 'uuid',
+            title: 'Attendee Id'
+        },
+        status: {
+            '$ref': '#/components/schemas/WaiverStatus'
+        },
+        required: {
+            type: 'boolean',
+            title: 'Required'
+        },
+        name: {
+            type: 'string',
+            title: 'Name'
+        },
+        category: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Category'
+        },
+        is_minor: {
+            anyOf: [
+                {
+                    type: 'boolean'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Is Minor'
+        },
+        staff_review_required: {
+            type: 'boolean',
+            title: 'Staff Review Required'
+        }
+    },
+    type: 'object',
+    required: ['attendee_id', 'status', 'required', 'name', 'category', 'is_minor', 'staff_review_required'],
+    title: 'WaiverDoorStatus'
+} as const;
+
+export const WaiverEvidenceStateSchema = {
+    type: 'string',
+    enum: ['valid', 'voided', 'unverifiable', 'superseded'],
+    title: 'WaiverEvidenceState'
+} as const;
+
+export const WaiverInPersonAttendeeSchema = {
+    properties: {
+        name: {
+            type: 'string',
+            title: 'Name'
+        },
+        reason: {
+            '$ref': '#/components/schemas/WaiverInPersonReason'
+        }
+    },
+    type: 'object',
+    required: ['name', 'reason'],
+    title: 'WaiverInPersonAttendee'
+} as const;
+
+export const WaiverInPersonReasonSchema = {
+    type: 'string',
+    enum: ['linked_minor', 'unknown_basis', 'staff_review'],
+    title: 'WaiverInPersonReason'
+} as const;
+
+export const WaiverKioskAttendeeSchema = {
+    properties: {
+        attendee_id: {
+            type: 'string',
+            format: 'uuid',
+            title: 'Attendee Id'
+        },
+        name: {
+            type: 'string',
+            title: 'Name'
+        },
+        category: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Category'
+        },
+        status: {
+            '$ref': '#/components/schemas/WaiverStatus'
+        },
+        staff_review_required: {
+            type: 'boolean',
+            title: 'Staff Review Required'
+        }
+    },
+    type: 'object',
+    required: ['attendee_id', 'name', 'category', 'status', 'staff_review_required'],
+    title: 'WaiverKioskAttendee'
+} as const;
+
+export const WaiverKioskReceiptSchema = {
+    properties: {
+        id: {
+            type: 'string',
+            format: 'uuid',
+            title: 'Id'
+        },
+        status: {
+            '$ref': '#/components/schemas/WaiverStatus'
+        }
+    },
+    type: 'object',
+    required: ['id', 'status'],
+    title: 'WaiverKioskReceipt'
+} as const;
+
+export const WaiverMarkSchema = {
+    properties: {
+        kind: {
+            '$ref': '#/components/schemas/WaiverSignatureKind'
+        },
+        data: {
+            type: 'string',
+            maxLength: 350000,
+            minLength: 1,
+            title: 'Data'
+        }
+    },
+    additionalProperties: false,
+    type: 'object',
+    required: ['kind', 'data'],
+    title: 'WaiverMark'
+} as const;
+
+export const WaiverOutdatedReasonSchema = {
+    type: 'string',
+    enum: ['requires_resign'],
+    title: 'WaiverOutdatedReason'
+} as const;
+
+export const WaiverParticipantDetailSchema = {
+    properties: {
+        attendee_id: {
+            type: 'string',
+            format: 'uuid',
+            title: 'Attendee Id'
+        },
+        role: {
+            '$ref': '#/components/schemas/WaiverParticipantRole'
+        },
+        legal_name: {
+            type: 'string',
+            title: 'Legal Name'
+        },
+        date_of_birth: {
+            type: 'string',
+            format: 'date',
+            title: 'Date Of Birth'
+        },
+        age_at_signing: {
+            type: 'integer',
+            title: 'Age At Signing'
+        },
+        photo_consent: {
+            anyOf: [
+                {
+                    type: 'boolean'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Photo Consent'
+        },
+        child_signature_kind: {
+            anyOf: [
+                {
+                    '$ref': '#/components/schemas/WaiverSignatureKind'
+                },
+                {
+                    type: 'null'
+                }
+            ]
+        },
+        child_signature_sha256: {
+            anyOf: [
+                {
+                    type: 'string',
+                    pattern: '^[a-f0-9]{64}$'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Child Signature Sha256'
+        }
+    },
+    type: 'object',
+    required: ['attendee_id', 'role', 'legal_name', 'date_of_birth', 'age_at_signing', 'photo_consent', 'child_signature_kind', 'child_signature_sha256'],
+    title: 'WaiverParticipantDetail'
+} as const;
+
+export const WaiverParticipantInputSchema = {
+    properties: {
+        attendee_id: {
+            type: 'string',
+            format: 'uuid',
+            title: 'Attendee Id'
+        },
+        legal_name: {
+            type: 'string',
+            maxLength: 255,
+            minLength: 1,
+            pattern: '^[^\\x00-\\x1f\\x7f]+$',
+            title: 'Legal Name'
+        },
+        photo_consent: {
+            anyOf: [
+                {
+                    type: 'boolean'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Photo Consent'
+        },
+        child_signature: {
+            anyOf: [
+                {
+                    '$ref': '#/components/schemas/WaiverMark'
+                },
+                {
+                    type: 'null'
+                }
+            ]
+        },
+        date_of_birth: {
+            type: 'string',
+            format: 'date',
+            title: 'Date Of Birth'
+        }
+    },
+    additionalProperties: false,
+    type: 'object',
+    required: ['attendee_id', 'legal_name', 'date_of_birth'],
+    title: 'WaiverParticipantInput'
+} as const;
+
+export const WaiverParticipantRoleSchema = {
+    type: 'string',
+    enum: ['self', 'minor'],
+    title: 'WaiverParticipantRole'
+} as const;
+
+export const WaiverPopupConfigSchema = {
+    properties: {
+        waivers_enabled: {
+            type: 'boolean',
+            title: 'Waivers Enabled'
+        },
+        published_version: {
+            anyOf: [
+                {
+                    '$ref': '#/components/schemas/WaiverVersionSummary'
+                },
+                {
+                    type: 'null'
+                }
+            ]
+        }
+    },
+    type: 'object',
+    required: ['waivers_enabled', 'published_version'],
+    title: 'WaiverPopupConfig'
+} as const;
+
+export const WaiverPortalAttendeeSchema = {
+    properties: {
+        attendee_id: {
+            type: 'string',
+            format: 'uuid',
+            title: 'Attendee Id'
+        },
+        status: {
+            '$ref': '#/components/schemas/WaiverStatus'
+        },
+        required: {
+            type: 'boolean',
+            title: 'Required'
+        },
+        name: {
+            type: 'string',
+            title: 'Name'
+        },
+        role: {
+            '$ref': '#/components/schemas/WaiverParticipantRole'
+        },
+        dob_known: {
+            type: 'boolean',
+            title: 'Dob Known',
+            default: false
+        },
+        outdated_reason: {
+            anyOf: [
+                {
+                    '$ref': '#/components/schemas/WaiverOutdatedReason'
+                },
+                {
+                    type: 'null'
+                }
+            ]
+        }
+    },
+    type: 'object',
+    required: ['attendee_id', 'status', 'required', 'name', 'role'],
+    title: 'WaiverPortalAttendee'
+} as const;
+
+export const WaiverPortalParticipantInputSchema = {
+    properties: {
+        attendee_id: {
+            type: 'string',
+            format: 'uuid',
+            title: 'Attendee Id'
+        },
+        legal_name: {
+            type: 'string',
+            maxLength: 255,
+            minLength: 1,
+            pattern: '^[^\\x00-\\x1f\\x7f]+$',
+            title: 'Legal Name'
+        },
+        photo_consent: {
+            anyOf: [
+                {
+                    type: 'boolean'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Photo Consent'
+        },
+        child_signature: {
+            anyOf: [
+                {
+                    '$ref': '#/components/schemas/WaiverMark'
+                },
+                {
+                    type: 'null'
+                }
+            ]
+        },
+        date_of_birth: {
+            anyOf: [
+                {
+                    type: 'string',
+                    format: 'date'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Date Of Birth'
+        }
+    },
+    additionalProperties: false,
+    type: 'object',
+    required: ['attendee_id', 'legal_name'],
+    title: 'WaiverPortalParticipantInput'
+} as const;
+
+export const WaiverPortalSignSchema = {
+    properties: {
+        version_id: {
+            type: 'string',
+            format: 'uuid',
+            title: 'Version Id'
+        },
+        content_sha256: {
+            type: 'string',
+            pattern: '^[a-f0-9]{64}$',
+            title: 'Content Sha256'
+        },
+        signer_legal_name: {
+            type: 'string',
+            maxLength: 255,
+            minLength: 1,
+            pattern: '^[^\\x00-\\x1f\\x7f]+$',
+            title: 'Signer Legal Name'
+        },
+        guardian_name: {
+            anyOf: [
+                {
+                    type: 'string',
+                    maxLength: 255,
+                    minLength: 1,
+                    pattern: '^[^\\x00-\\x1f\\x7f]+$'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Guardian Name'
+        },
+        guardian_phone: {
+            anyOf: [
+                {
+                    type: 'string',
+                    maxLength: 64,
+                    minLength: 1,
+                    pattern: '^[^\\x00-\\x1f\\x7f]+$'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Guardian Phone'
+        },
+        guardian_attestation: {
+            type: 'boolean',
+            title: 'Guardian Attestation',
+            default: false
+        },
+        esign_consent: {
+            type: 'boolean',
+            title: 'Esign Consent'
+        },
+        signature: {
+            '$ref': '#/components/schemas/WaiverMark'
+        },
+        acknowledgments: {
+            patternProperties: {
+                '^[a-zA-Z0-9_-]+$': {
+                    type: 'boolean'
+                }
+            },
+            propertyNames: {
+                maxLength: 64,
+                minLength: 1
+            },
+            type: 'object',
+            maxProperties: 20,
+            title: 'Acknowledgments'
+        },
+        participants: {
+            items: {
+                '$ref': '#/components/schemas/WaiverPortalParticipantInput'
+            },
+            type: 'array',
+            maxItems: 13,
+            minItems: 1,
+            title: 'Participants'
+        }
+    },
+    additionalProperties: false,
+    type: 'object',
+    required: ['version_id', 'content_sha256', 'signer_legal_name', 'esign_consent', 'signature', 'participants'],
+    title: 'WaiverPortalSign'
+} as const;
+
+export const WaiverPortalStatusSchema = {
+    properties: {
+        version: {
+            anyOf: [
+                {
+                    '$ref': '#/components/schemas/WaiverVersionPublic'
+                },
+                {
+                    type: 'null'
+                }
+            ]
+        },
+        attendees: {
+            items: {
+                '$ref': '#/components/schemas/WaiverPortalAttendee'
+            },
+            type: 'array',
+            title: 'Attendees'
+        },
+        in_person_attendees: {
+            items: {
+                '$ref': '#/components/schemas/WaiverInPersonAttendee'
+            },
+            type: 'array',
+            title: 'In Person Attendees'
+        }
+    },
+    type: 'object',
+    required: ['version', 'attendees'],
+    title: 'WaiverPortalStatus'
+} as const;
+
+export const WaiverPublishSchema = {
+    properties: {
+        expected_draft_sha256: {
+            type: 'string',
+            pattern: '^[a-f0-9]{64}$',
+            title: 'Expected Draft Sha256'
+        },
+        requires_resign: {
+            type: 'boolean',
+            title: 'Requires Resign',
+            default: false
+        }
+    },
+    additionalProperties: false,
+    type: 'object',
+    required: ['expected_draft_sha256'],
+    title: 'WaiverPublish'
+} as const;
+
+export const WaiverReminderOutcomeSchema = {
+    properties: {
+        attendee_id: {
+            type: 'string',
+            format: 'uuid',
+            title: 'Attendee Id'
+        },
+        result: {
+            '$ref': '#/components/schemas/WaiverReminderResult'
+        },
+        last_reminded_at: {
+            anyOf: [
+                {
+                    type: 'string',
+                    format: 'date-time'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Last Reminded At'
+        }
+    },
+    type: 'object',
+    required: ['attendee_id', 'result', 'last_reminded_at'],
+    title: 'WaiverReminderOutcome'
+} as const;
+
+export const WaiverReminderResultSchema = {
+    type: 'string',
+    enum: ['sent', 'not_required', 'recently_sent', 'no_email', 'not_sent'],
+    title: 'WaiverReminderResult'
+} as const;
+
+export const WaiverRosterSchema = {
+    properties: {
+        results: {
+            items: {
+                '$ref': '#/components/schemas/WaiverRosterEntry'
+            },
+            type: 'array',
+            title: 'Results'
+        },
+        total: {
+            type: 'integer',
+            title: 'Total'
+        }
+    },
+    type: 'object',
+    required: ['results', 'total'],
+    title: 'WaiverRoster'
+} as const;
+
+export const WaiverRosterEntrySchema = {
+    properties: {
+        attendee_id: {
+            type: 'string',
+            format: 'uuid',
+            title: 'Attendee Id'
+        },
+        status: {
+            '$ref': '#/components/schemas/WaiverStatus'
+        },
+        required: {
+            type: 'boolean',
+            title: 'Required'
+        },
+        name: {
+            type: 'string',
+            title: 'Name'
+        },
+        category: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Category'
+        },
+        is_minor: {
+            anyOf: [
+                {
+                    type: 'boolean'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Is Minor'
+        },
+        email: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Email'
+        },
+        last_reminded_at: {
+            anyOf: [
+                {
+                    type: 'string',
+                    format: 'date-time'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Last Reminded At'
+        }
+    },
+    type: 'object',
+    required: ['attendee_id', 'status', 'required', 'name', 'category', 'is_minor', 'email', 'last_reminded_at'],
+    title: 'WaiverRosterEntry'
+} as const;
+
+export const WaiverRosterExportSchema = {
+    properties: {
+        search: {
+            anyOf: [
+                {
+                    type: 'string',
+                    maxLength: 255,
+                    pattern: '^[^\\x00]*$'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Search'
+        },
+        status: {
+            anyOf: [
+                {
+                    '$ref': '#/components/schemas/WaiverStatus'
+                },
+                {
+                    type: 'null'
+                }
+            ]
+        },
+        required: {
+            anyOf: [
+                {
+                    type: 'boolean'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Required'
+        },
+        category: {
+            anyOf: [
+                {
+                    type: 'string',
+                    maxLength: 64,
+                    pattern: '^[^\\x00]*$'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Category'
+        },
+        is_minor: {
+            anyOf: [
+                {
+                    type: 'boolean'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Is Minor'
+        },
+        limit: {
+            type: 'integer',
+            maximum: 200,
+            minimum: 1,
+            title: 'Limit',
+            default: 200
+        },
+        offset: {
+            type: 'integer',
+            minimum: 0,
+            title: 'Offset',
+            default: 0
+        }
+    },
+    additionalProperties: false,
+    type: 'object',
+    title: 'WaiverRosterExport'
+} as const;
+
+export const WaiverRosterSearchSchema = {
+    properties: {
+        search: {
+            anyOf: [
+                {
+                    type: 'string',
+                    maxLength: 255,
+                    pattern: '^[^\\x00]*$'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Search'
+        },
+        status: {
+            anyOf: [
+                {
+                    '$ref': '#/components/schemas/WaiverStatus'
+                },
+                {
+                    type: 'null'
+                }
+            ]
+        },
+        required: {
+            anyOf: [
+                {
+                    type: 'boolean'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Required'
+        },
+        category: {
+            anyOf: [
+                {
+                    type: 'string',
+                    maxLength: 64,
+                    pattern: '^[^\\x00]*$'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Category'
+        },
+        is_minor: {
+            anyOf: [
+                {
+                    type: 'boolean'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Is Minor'
+        },
+        limit: {
+            type: 'integer',
+            maximum: 200,
+            minimum: 1,
+            title: 'Limit',
+            default: 50
+        },
+        offset: {
+            type: 'integer',
+            minimum: 0,
+            title: 'Offset',
+            default: 0
+        }
+    },
+    additionalProperties: false,
+    type: 'object',
+    title: 'WaiverRosterSearch'
+} as const;
+
+export const WaiverSettingsSchema = {
+    properties: {
+        majority_age: {
+            type: 'integer',
+            maximum: 25,
+            minimum: 13,
+            title: 'Majority Age',
+            default: 18
+        },
+        require_child_signature: {
+            type: 'boolean',
+            title: 'Require Child Signature',
+            default: false
+        },
+        photo_consent_enabled: {
+            type: 'boolean',
+            title: 'Photo Consent Enabled',
+            default: false
+        }
+    },
+    additionalProperties: false,
+    type: 'object',
+    title: 'WaiverSettings'
+} as const;
+
+export const WaiverSignSchema = {
+    properties: {
+        version_id: {
+            type: 'string',
+            format: 'uuid',
+            title: 'Version Id'
+        },
+        content_sha256: {
+            type: 'string',
+            pattern: '^[a-f0-9]{64}$',
+            title: 'Content Sha256'
+        },
+        signer_legal_name: {
+            type: 'string',
+            maxLength: 255,
+            minLength: 1,
+            pattern: '^[^\\x00-\\x1f\\x7f]+$',
+            title: 'Signer Legal Name'
+        },
+        guardian_name: {
+            anyOf: [
+                {
+                    type: 'string',
+                    maxLength: 255,
+                    minLength: 1,
+                    pattern: '^[^\\x00-\\x1f\\x7f]+$'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Guardian Name'
+        },
+        guardian_phone: {
+            anyOf: [
+                {
+                    type: 'string',
+                    maxLength: 64,
+                    minLength: 1,
+                    pattern: '^[^\\x00-\\x1f\\x7f]+$'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Guardian Phone'
+        },
+        guardian_attestation: {
+            type: 'boolean',
+            title: 'Guardian Attestation',
+            default: false
+        },
+        esign_consent: {
+            type: 'boolean',
+            title: 'Esign Consent'
+        },
+        signature: {
+            '$ref': '#/components/schemas/WaiverMark'
+        },
+        acknowledgments: {
+            patternProperties: {
+                '^[a-zA-Z0-9_-]+$': {
+                    type: 'boolean'
+                }
+            },
+            propertyNames: {
+                maxLength: 64,
+                minLength: 1
+            },
+            type: 'object',
+            maxProperties: 20,
+            title: 'Acknowledgments'
+        },
+        participants: {
+            items: {
+                '$ref': '#/components/schemas/WaiverParticipantInput'
+            },
+            type: 'array',
+            maxItems: 13,
+            minItems: 1,
+            title: 'Participants'
+        }
+    },
+    additionalProperties: false,
+    type: 'object',
+    required: ['version_id', 'content_sha256', 'signer_legal_name', 'esign_consent', 'signature', 'participants'],
+    title: 'WaiverSign'
+} as const;
+
+export const WaiverSignatureDetailSchema = {
+    properties: {
+        id: {
+            type: 'string',
+            format: 'uuid',
+            title: 'Id'
+        },
+        popup_id: {
+            type: 'string',
+            format: 'uuid',
+            title: 'Popup Id'
+        },
+        version_id: {
+            type: 'string',
+            format: 'uuid',
+            title: 'Version Id'
+        },
+        created_at: {
+            type: 'string',
+            format: 'date-time',
+            title: 'Created At'
+        },
+        evidence_state: {
+            '$ref': '#/components/schemas/WaiverEvidenceState'
+        },
+        voided_at: {
+            anyOf: [
+                {
+                    type: 'string',
+                    format: 'date-time'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Voided At'
+        },
+        pdf_ready: {
+            type: 'boolean',
+            title: 'Pdf Ready'
+        },
+        source: {
+            '$ref': '#/components/schemas/WaiverSource'
+        },
+        signer_human_id: {
+            anyOf: [
+                {
+                    type: 'string',
+                    format: 'uuid'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Signer Human Id'
+        },
+        signer_user_id: {
+            anyOf: [
+                {
+                    type: 'string',
+                    format: 'uuid'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Signer User Id'
+        },
+        signer_legal_name: {
+            type: 'string',
+            title: 'Signer Legal Name'
+        },
+        signer_email: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Signer Email'
+        },
+        guardian_name: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Guardian Name'
+        },
+        guardian_phone: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Guardian Phone'
+        },
+        guardian_attestation: {
+            type: 'boolean',
+            title: 'Guardian Attestation'
+        },
+        esign_consent_at: {
+            type: 'string',
+            format: 'date-time',
+            title: 'Esign Consent At'
+        },
+        acknowledgments: {
+            additionalProperties: {
+                type: 'boolean'
+            },
+            type: 'object',
+            title: 'Acknowledgments'
+        },
+        content_sha256: {
+            type: 'string',
+            pattern: '^[a-f0-9]{64}$',
+            title: 'Content Sha256'
+        },
+        signature_kind: {
+            '$ref': '#/components/schemas/WaiverSignatureKind'
+        },
+        signature_sha256: {
+            type: 'string',
+            pattern: '^[a-f0-9]{64}$',
+            title: 'Signature Sha256'
+        },
+        record_digest: {
+            type: 'string',
+            pattern: '^[a-f0-9]{64}$',
+            title: 'Record Digest'
+        },
+        record_hmac: {
+            type: 'string',
+            pattern: '^[a-f0-9]{64}$',
+            title: 'Record Hmac'
+        },
+        hmac_key_id: {
+            type: 'string',
+            title: 'Hmac Key Id'
+        },
+        pdf_sha256: {
+            anyOf: [
+                {
+                    type: 'string',
+                    pattern: '^[a-f0-9]{64}$'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Pdf Sha256'
+        },
+        void_reason: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Void Reason'
+        },
+        participants: {
+            items: {
+                '$ref': '#/components/schemas/WaiverParticipantDetail'
+            },
+            type: 'array',
+            title: 'Participants'
+        }
+    },
+    type: 'object',
+    required: ['id', 'popup_id', 'version_id', 'created_at', 'evidence_state', 'voided_at', 'pdf_ready', 'source', 'signer_human_id', 'signer_user_id', 'signer_legal_name', 'signer_email', 'guardian_name', 'guardian_phone', 'guardian_attestation', 'esign_consent_at', 'acknowledgments', 'content_sha256', 'signature_kind', 'signature_sha256', 'record_digest', 'record_hmac', 'hmac_key_id', 'pdf_sha256', 'void_reason', 'participants'],
+    title: 'WaiverSignatureDetail'
+} as const;
+
+export const WaiverSignatureKindSchema = {
+    type: 'string',
+    enum: ['typed', 'drawn'],
+    title: 'WaiverSignatureKind'
+} as const;
+
+export const WaiverSignatureSummarySchema = {
+    properties: {
+        id: {
+            type: 'string',
+            format: 'uuid',
+            title: 'Id'
+        },
+        popup_id: {
+            type: 'string',
+            format: 'uuid',
+            title: 'Popup Id'
+        },
+        version_id: {
+            type: 'string',
+            format: 'uuid',
+            title: 'Version Id'
+        },
+        created_at: {
+            type: 'string',
+            format: 'date-time',
+            title: 'Created At'
+        },
+        evidence_state: {
+            '$ref': '#/components/schemas/WaiverEvidenceState'
+        },
+        voided_at: {
+            anyOf: [
+                {
+                    type: 'string',
+                    format: 'date-time'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Voided At'
+        },
+        pdf_ready: {
+            type: 'boolean',
+            title: 'Pdf Ready'
+        }
+    },
+    type: 'object',
+    required: ['id', 'popup_id', 'version_id', 'created_at', 'evidence_state', 'voided_at', 'pdf_ready'],
+    title: 'WaiverSignatureSummary'
+} as const;
+
+export const WaiverSourceSchema = {
+    type: 'string',
+    enum: ['portal', 'kiosk', 'staff_assisted', 'import'],
+    title: 'WaiverSource'
+} as const;
+
+export const WaiverStatusSchema = {
+    type: 'string',
+    enum: ['signed', 'legacy', 'unverifiable', 'outdated', 'missing'],
+    title: 'WaiverStatus'
+} as const;
+
+export const WaiverTemplatePublicSchema = {
+    properties: {
+        id: {
+            type: 'string',
+            format: 'uuid',
+            title: 'Id'
+        },
+        popup_id: {
+            type: 'string',
+            format: 'uuid',
+            title: 'Popup Id'
+        },
+        title: {
+            type: 'string',
+            title: 'Title'
+        },
+        draft_content: {
+            '$ref': '#/components/schemas/WaiverContent'
+        },
+        draft_sha256: {
+            type: 'string',
+            pattern: '^[a-f0-9]{64}$',
+            title: 'Draft Sha256'
+        },
+        current_published_version_id: {
+            anyOf: [
+                {
+                    type: 'string',
+                    format: 'uuid'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Current Published Version Id'
+        },
+        majority_age: {
+            type: 'integer',
+            title: 'Majority Age'
+        },
+        require_child_signature: {
+            type: 'boolean',
+            title: 'Require Child Signature'
+        },
+        photo_consent_enabled: {
+            type: 'boolean',
+            title: 'Photo Consent Enabled'
+        }
+    },
+    type: 'object',
+    required: ['id', 'popup_id', 'title', 'draft_content', 'draft_sha256', 'current_published_version_id', 'majority_age', 'require_child_signature', 'photo_consent_enabled'],
+    title: 'WaiverTemplatePublic'
+} as const;
+
+export const WaiverTemplateWriteSchema = {
+    properties: {
+        content: {
+            '$ref': '#/components/schemas/WaiverContent'
+        },
+        settings: {
+            '$ref': '#/components/schemas/WaiverSettings'
+        }
+    },
+    additionalProperties: false,
+    type: 'object',
+    required: ['content'],
+    title: 'WaiverTemplateWrite'
+} as const;
+
+export const WaiverVersionContentSchema = {
+    properties: {
+        title: {
+            type: 'string',
+            maxLength: 255,
+            title: 'Title'
+        },
+        intro: {
+            type: 'string',
+            maxLength: 12000,
+            title: 'Intro'
+        },
+        clauses: {
+            items: {
+                '$ref': '#/components/schemas/WaiverClause'
+            },
+            type: 'array',
+            maxItems: 30,
+            minItems: 1,
+            title: 'Clauses'
+        },
+        closing: {
+            type: 'string',
+            maxLength: 12000,
+            title: 'Closing'
+        },
+        esign_notice: {
+            type: 'string',
+            maxLength: 12000,
+            title: 'Esign Notice'
+        },
+        guardian_notice: {
+            type: 'string',
+            maxLength: 12000,
+            title: 'Guardian Notice'
+        },
+        photo_prompt: {
+            anyOf: [
+                {
+                    type: 'string',
+                    maxLength: 12000
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Photo Prompt'
+        },
+        required_acknowledgments: {
+            items: {
+                '$ref': '#/components/schemas/WaiverAcknowledgment'
+            },
+            type: 'array',
+            maxItems: 20,
+            title: 'Required Acknowledgments'
+        },
+        pending_counsel_review: {
+            type: 'boolean',
+            title: 'Pending Counsel Review',
+            default: false
+        },
+        settings: {
+            '$ref': '#/components/schemas/WaiverSettings'
+        }
+    },
+    additionalProperties: false,
+    type: 'object',
+    required: ['title', 'intro', 'clauses', 'closing', 'esign_notice', 'guardian_notice', 'settings'],
+    title: 'WaiverVersionContent'
+} as const;
+
+export const WaiverVersionPublicSchema = {
+    properties: {
+        id: {
+            type: 'string',
+            format: 'uuid',
+            title: 'Id'
+        },
+        version_number: {
+            type: 'integer',
+            title: 'Version Number'
+        },
+        content_sha256: {
+            type: 'string',
+            pattern: '^[a-f0-9]{64}$',
+            title: 'Content Sha256'
+        },
+        published_at: {
+            type: 'string',
+            format: 'date-time',
+            title: 'Published At'
+        },
+        requires_resign: {
+            type: 'boolean',
+            title: 'Requires Resign'
+        },
+        content: {
+            '$ref': '#/components/schemas/WaiverVersionContent'
+        }
+    },
+    type: 'object',
+    required: ['id', 'version_number', 'content_sha256', 'published_at', 'requires_resign', 'content'],
+    title: 'WaiverVersionPublic'
+} as const;
+
+export const WaiverVersionSummarySchema = {
+    properties: {
+        id: {
+            type: 'string',
+            format: 'uuid',
+            title: 'Id'
+        },
+        version_number: {
+            type: 'integer',
+            title: 'Version Number'
+        },
+        content_sha256: {
+            type: 'string',
+            pattern: '^[a-f0-9]{64}$',
+            title: 'Content Sha256'
+        },
+        published_at: {
+            type: 'string',
+            format: 'date-time',
+            title: 'Published At'
+        },
+        requires_resign: {
+            type: 'boolean',
+            title: 'Requires Resign'
+        }
+    },
+    type: 'object',
+    required: ['id', 'version_number', 'content_sha256', 'published_at', 'requires_resign'],
+    title: 'WaiverVersionSummary'
+} as const;
+
+export const WaiverVoidSchema = {
+    properties: {
+        reason: {
+            type: 'string',
+            maxLength: 1000,
+            title: 'Reason'
+        }
+    },
+    additionalProperties: false,
+    type: 'object',
+    required: ['reason'],
+    title: 'WaiverVoid'
 } as const;
