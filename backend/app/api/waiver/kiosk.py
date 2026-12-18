@@ -8,7 +8,15 @@ from threading import BoundedSemaphore
 from typing import Annotated, Self
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    Header,
+    HTTPException,
+    Request,
+    Response,
+)
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field, StringConstraints, model_validator
 from sqlalchemy import and_, delete, or_, update
@@ -586,8 +594,9 @@ def sign_waiver_kiosk_handoff(
     request: Request,
     auth: Authentication,
     db: SessionDep,
+    background_tasks: BackgroundTasks,
 ) -> WaiverKioskReceipt:
-    from app.api.waiver.router import _actor, _commit_signature
+    from app.api.waiver.router import _actor, _commit_signature, _confirm_signature
 
     session, grant = _handoff_grant(db, popup_id, auth)
     if grant.attendee_id != attendee_id:
@@ -605,7 +614,7 @@ def sign_waiver_kiosk_handoff(
     )
     # Serialize the eligibility check with portal and other kiosk executions.
     locked = db.exec(
-        select(Attendees.id)
+        select(Attendees.id, Attendees.email)
         .where(
             Attendees.id == attendee_id,
             Attendees.tenant_id == session.tenant_id,
@@ -623,11 +632,13 @@ def sign_waiver_kiosk_handoff(
             raise _grant_expired()
         grant.consumed_at = now
 
+    tenant_id = session.tenant_id
+    issuer_id = session.issuer_user_id
     try:
-        result, _ = _commit_signature(
+        result, created = _commit_signature(
             db,
             popup,
-            _actor(request, user_id=session.issuer_user_id),
+            _actor(request, user_id=issuer_id),
             body,
             kiosk_attendee_id=attendee_id,
             kiosk_grant_id=grant.id,
@@ -653,4 +664,13 @@ def sign_waiver_kiosk_handoff(
         if spent:
             raise _grant_expired() from None
         raise
+    if created:
+        background_tasks.add_task(
+            _confirm_signature,
+            db.get_bind().engine,
+            tenant_id,
+            result,
+            crud.WaiverActor(user_id=issuer_id),
+            locked.email,
+        )
     return WaiverKioskReceipt(id=result.id, status=WaiverStatus.SIGNED)
