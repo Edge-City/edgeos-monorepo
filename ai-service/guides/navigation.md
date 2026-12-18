@@ -8,7 +8,7 @@ Core
 - "Onboarding" → /onboarding : setup checklist and product tour (trial organizations only).
 
 Gathering Management
-- "Gatherings" → /popups : create a gathering, then /popups/$id/edit with tabs General (name, dates, status, application review strategy, reviewers), Commerce (currency, payment pricing, SimpleFi, invoice settings), Features (portal visibility, self check-in, directory, badges, events module, pass editing), Branding, Portal sidebar, Home page, Languages.
+- "Gatherings" → /popups : create a gathering, then /popups/$id/edit with tabs General (name, dates, status, application review strategy, reviewers), Commerce (currency, payment pricing, SimpleFi, invoice settings), Features (portal visibility, self check-in, waivers, directory, badges, events module, pass editing), Branding, Portal sidebar, Home page, Languages.
 - "Sales Flows" → /sales-flows : the ways into a gathering (apply first, buy directly, add-on); checkout URL, readiness, sales open/closed, fees, installments, coupons allowed, reminders, restriction rules.
 - "Products" → /products : tickets, housing, merch and other products; price, stock, sale window, sold out.
 - "Accommodations" → /accommodations : properties, room types, units, nightly prices, bookings, blocked dates, photos.
@@ -25,6 +25,8 @@ Registrations
 - "Applications" → /applications : list, filter, export and open applications; "Review Queue" → /applications/review-queue to review one by one.
 - "Attendees" → /attendees : who is coming; open one (/attendees/$attendeeId) to edit details and add, change or remove tickets; "Invite" button → /popups/$id/bulk-grant ("Grant Tickets") to grant free tickets to many people.
 - "Check In" → /check-in : self-service check-in link/QR and the scan history (read-only).
+- "Waivers" → /waivers : who has signed the waiver, reminders, signature history and PDFs, CSV export; the template editor and publishing are at /waivers/template; SmartWaiver history import and match review (admin) is at /waivers/imported.
+- "Waiver Kiosk" → /waiver-kiosk : full-screen iPad page where door staff sign in with an email code (this signs the browser out of the backoffice), set a PIN, find an attendee and hand the device over to sign; the PIN unlocks it again afterwards.
 - "Humans" → /humans : person profiles across gatherings; rating, comments, activity, badges.
 - "Badges" → /badges : badge catalog, styles, giving badges, automatic rules.
 - "Payments" → /payments : payment list, details, invoices, export (read-only).

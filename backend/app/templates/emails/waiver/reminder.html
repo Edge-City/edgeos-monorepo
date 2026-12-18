@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+
+{% block title %}Sign your waiver{% endblock %}
+{% block header %}<span class="logo">{{ tenant_name }}</span>{% endblock %}
+{% block footer %}{% endblock %}
+
+{% block content %}
+<h1>Sign your waiver</h1>
+<p>Please sign your waiver for <strong>{{ popup_name }}</strong> before you arrive.</p>
+<a href="{{ waivers_url }}" class="button">Review and sign</a>
+{% endblock %}

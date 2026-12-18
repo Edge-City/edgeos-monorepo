@@ -33,6 +33,7 @@ from app.api.application.schemas import (
     ApplicationSnapshotPublic,
     ApplicationUpdate,
 )
+from app.api.application_evidence.models import ApplicationEvidence
 from app.api.application_review.models import ApplicationReviews
 from app.api.application_review.schemas import (
     ApplicationReviewCreate,
@@ -213,6 +214,15 @@ from app.api.translation.schemas import TranslationCreate, TranslationPublic
 from app.api.trial.models import PendingTrials
 from app.api.user.models import Users
 from app.api.user.schemas import UserCreate, UserPublic, UserUpdate
+from app.api.waiver.kiosk_models import WaiverKioskGrant, WaiverKioskSession
+from app.api.waiver.models import (
+    WaiverAuditEvent,
+    WaiverLegacyRecord,
+    WaiverSignature,
+    WaiverSignatureParticipant,
+    WaiverTemplate,
+    WaiverTemplateVersion,
+)
 
 __all__ = [
     "ThirdPartyApps",
@@ -371,6 +381,7 @@ __all__ = [
     "PopupReviewerCreate",
     "PopupReviewerPublic",
     "PopupReviewerUpdate",
+    "ApplicationEvidence",
     "ApplicationReviews",
     "ApplicationReviewCreate",
     "ApplicationReviewPublic",
@@ -416,4 +427,12 @@ __all__ = [
     "Translations",
     "TranslationCreate",
     "TranslationPublic",
+    "WaiverAuditEvent",
+    "WaiverKioskGrant",
+    "WaiverKioskSession",
+    "WaiverLegacyRecord",
+    "WaiverSignature",
+    "WaiverSignatureParticipant",
+    "WaiverTemplate",
+    "WaiverTemplateVersion",
 ]

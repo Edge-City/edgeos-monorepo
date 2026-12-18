@@ -85,6 +85,10 @@ vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }))
 
+vi.mock("@/components/waivers/WaiverPassesEntry", () => ({
+  default: () => null,
+}))
+
 vi.mock("@/components/CompanionPasses", () => ({
   CompanionPasses: () => <div>companion-passes</div>,
 }))

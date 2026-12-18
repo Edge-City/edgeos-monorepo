@@ -1,5 +1,6 @@
 import {
   CalendarDays,
+  FileSignature,
   FileText,
   House,
   Link2,
@@ -66,6 +67,24 @@ export function buildAgenticAccessResource({
     status: visible ? "active" : "hidden",
     path: "/portal/agentic-access",
     group: "community",
+  }
+}
+
+export function buildWaiverResource({
+  t,
+  slug,
+  visible,
+}: {
+  t: (key: string) => string
+  slug: string | undefined
+  visible: boolean
+}): Resource {
+  return {
+    name: t("waivers.nav"),
+    icon: FileSignature,
+    status: visible ? "active" : "hidden",
+    path: `/portal/${slug}/waivers`,
+    group: "commerce",
   }
 }
 
@@ -171,6 +190,7 @@ const useResources = () => {
   )
   const hasPopupAccess =
     popupParticipationAccepted || popupAccess.state === "allowed"
+  const waiversVisible = city.waivers_enabled === true && hasPopupAccess
   const approvedApplicationFlowIds = new Set<string>(
     acceptedApplications.flatMap((item) =>
       item.sales_flow_id ? [item.sales_flow_id] : [],
@@ -239,6 +259,7 @@ const useResources = () => {
             },
           ]
         : []),
+      buildWaiverResource({ t, slug: city.slug, visible: waiversVisible }),
       // Nobody applies, so there is no directory: only events can open it.
       buildAgenticAccessResource({
         t,
@@ -303,6 +324,7 @@ const useResources = () => {
         hasAcceptedParticipation: hasPopupAccess,
         attendeeDirectoryEnabled,
       }),
+      buildWaiverResource({ t, slug: city.slug, visible: waiversVisible }),
       buildAgenticAccessResource({
         t,
         visible: hasPopupAccess && (eventsEnabled || attendeeDirectoryEnabled),
@@ -360,6 +382,7 @@ const useResources = () => {
         },
       ],
     },
+    buildWaiverResource({ t, slug: city.slug, visible: waiversVisible }),
     buildAgenticAccessResource({
       t,
       visible: hasPopupAccess && (eventsEnabled || attendeeDirectoryEnabled),

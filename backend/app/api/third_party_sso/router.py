@@ -2,10 +2,10 @@ import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Response
+from fastapi.responses import RedirectResponse
 from sqlmodel import select
 
 from app.api.human.schemas import AuthenticatedHuman
-from app.api.popup.home import get_accessible_home
 from app.api.popup.models import Popups
 from app.api.third_party_app.crud import validate_third_party_key
 from app.api.third_party_app.models import ThirdPartyApps
@@ -17,6 +17,7 @@ from app.api.third_party_sso.schemas import (
     AuthorizationCodeRequest,
     PopupAppPublic,
     PopupAppUpdate,
+    SidebarExchangeRequest,
     SSOExchangePublic,
     SSOExchangeRequest,
     SSOLaunchPublic,
@@ -28,6 +29,7 @@ from app.core.dependencies.users import (
     SessionDep,
     TenantSession,
     get_admin_jwt_only,
+    require_active_tenant,
 )
 from app.core.rate_limit import RateLimit
 from app.core.security import TokenPayload, get_token_payload
@@ -131,6 +133,27 @@ def set_popup_app(
 
 
 @router.get(
+    "/auth/human/third-party/sso/sign-in/{tenant_id}/{app_id}", response_model=str
+)
+def get_sso_sign_in(
+    tenant_id: uuid.UUID, app_id: uuid.UUID, db: SessionDep, navigate: bool = False
+) -> str | RedirectResponse:
+    """Public email recovery works even when the portal session or popup is gone."""
+    require_active_tenant(db, tenant_id)
+    app = db.exec(
+        select(ThirdPartyApps).where(
+            ThirdPartyApps.id == app_id,
+            ThirdPartyApps.tenant_id == tenant_id,
+            ThirdPartyApps.revoked_at.is_(None),
+        )
+    ).first()
+    if not app:
+        raise HTTPException(status_code=404, detail="App not available")
+    url = service.email_sign_in_url(app)
+    return RedirectResponse(url, status_code=303) if navigate else url
+
+
+@router.get(
     "/popups/portal/{slug}/apps/{app_id}/launch", response_model=SSOLaunchPublic
 )
 def get_sso_launch(
@@ -139,10 +162,10 @@ def get_sso_launch(
     db: HumanTenantSession,
     human: PortalHuman,
     response: Response,
+    sidebar: bool = False,
 ) -> SSOLaunchPublic:
     response.headers["Cache-Control"] = "no-store"
-    popup, _ = get_accessible_home(db, slug, human.tenant_id, human.id)
-    app = service.require_enabled_app(db, popup, app_id)
+    _, app = service.launch_target(db, slug, human.tenant_id, human.id, app_id, sidebar)
     return SSOLaunchPublic(app_name=app.name, start_url=app.sso_start_url)
 
 
@@ -158,12 +181,14 @@ def create_sso_code(
     db: HumanTenantSession,
     human: PortalHuman,
     response: Response,
+    sidebar: bool = False,
 ) -> AuthorizationCodePublic:
     response.headers["Cache-Control"] = "no-store"
-    popup, _ = get_accessible_home(db, slug, human.tenant_id, human.id)
-    app = service.require_enabled_app(db, popup, app_id)
+    popup, app = service.launch_target(
+        db, slug, human.tenant_id, human.id, app_id, sidebar
+    )
     return AuthorizationCodePublic(
-        redirect_url=service.issue_code(db, popup, app, human.id, body)
+        redirect_url=service.issue_code(db, popup, app, human.id, body, sidebar=sidebar)
     )
 
 
@@ -174,6 +199,22 @@ def create_sso_code(
 )
 def exchange_sso_code(
     body: SSOExchangeRequest,
+    db: SessionDep,
+    response: Response,
+    key: Annotated[str, Header(alias="X-Third-Party-Api-Key")],
+) -> SSOExchangePublic:
+    response.headers["Cache-Control"] = "no-store"
+    _tenant, app = validate_third_party_key(db, key)
+    return service.exchange_code(db, app, body)
+
+
+@router.post(
+    "/auth/human/third-party/sso/handoff",
+    response_model=SSOExchangePublic,
+    dependencies=[Depends(RateLimit(60, 60, "rl:sso:exchange"))],
+)
+def exchange_sidebar_code(
+    body: SidebarExchangeRequest,
     db: SessionDep,
     response: Response,
     key: Annotated[str, Header(alias="X-Third-Party-Api-Key")],

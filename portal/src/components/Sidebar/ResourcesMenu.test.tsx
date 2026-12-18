@@ -87,6 +87,7 @@ let resourcesFilter: (resource: (typeof resources)[number]) => boolean = () =>
   true
 let myGroups: { id: string; name: string; popup_id: string }[] = []
 let configuredSidebar: {
+  app_links?: { app_id: string; label: string; url: string }[]
   layout?: (
     | {
         id: string
@@ -249,6 +250,20 @@ describe("ResourcesMenu", () => {
     navigation.pathname = "/portal/summit/shop/attendee"
     navigation.push.mockClear()
     navigation.setOpenMobile.mockClear()
+  })
+
+  it("appends app launches without replacing default navigation", () => {
+    const app_id = "01234567-89ab-4def-8000-0123456789ab"
+    configuredSidebar = {
+      app_links: [
+        { app_id, label: "Housing", url: "https://housing.example/" },
+      ],
+    }
+    render(<ResourcesMenu />)
+    expect(screen.getByRole("link", { name: "Home" })).toBeTruthy()
+    expect(
+      screen.getByRole("link", { name: "Housing" }).getAttribute("href"),
+    ).toBe(`/portal/summit/apps/${app_id}/launch?sidebar=1`)
   })
 
   it("renders General, Commerce, and Community in order", () => {

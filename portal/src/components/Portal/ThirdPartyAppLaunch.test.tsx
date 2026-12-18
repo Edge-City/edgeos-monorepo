@@ -1,10 +1,12 @@
 import { cleanup, render, screen, waitFor } from "@testing-library/react"
 import { StrictMode } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { ApiError } from "@/client"
 import { ThirdPartyAppLaunch } from "./ThirdPartyAppLaunch"
 
 const mocks = vi.hoisted(() => ({
   launch: vi.fn(),
+  recovery: vi.fn(),
   issue: vi.fn(),
   query:
     "state=abcdefghijklmnop&code_challenge=abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG&code_challenge_method=S256",
@@ -13,12 +15,21 @@ vi.mock("@/client", async (original) => ({
   ...(await original<typeof import("@/client")>()),
   ThirdPartySsoService: {
     getSsoLaunch: mocks.launch,
+    getSsoSignIn: mocks.recovery,
     createSsoCode: mocks.issue,
   },
 }))
 vi.mock("next/navigation", () => ({
-  useParams: () => ({ popupSlug: "test-popup", appId: "test-app" }),
+  useParams: () => ({
+    popupSlug: "test-popup",
+    appId: mocks.query.includes("sidebar=1")
+      ? "01234567-89ab-4def-8000-0123456789ab"
+      : "test-app",
+  }),
   useSearchParams: () => new URLSearchParams(mocks.query),
+}))
+vi.mock("@/providers/tenantProvider", () => ({
+  useTenant: () => ({ tenantId: "test-tenant" }),
 }))
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
@@ -38,6 +49,11 @@ vi.mock("next/link", () => ({
 beforeEach(() => {
   vi.clearAllMocks()
   mocks.launch.mockRejectedValue(new Error("Unavailable"))
+  mocks.recovery.mockImplementation(() =>
+    Object.assign(Promise.resolve("https://housing.example/?signin=edgeos"), {
+      cancel: vi.fn(),
+    }),
+  )
   mocks.issue.mockRejectedValue(new Error("Invalid transaction"))
 })
 afterEach(cleanup)
@@ -69,6 +85,84 @@ describe("third-party app launch", () => {
     })
     expect(mocks.launch).not.toHaveBeenCalled()
   })
+  it.each([
+    false,
+    true,
+  ])("offers registered email recovery without a popup or sidebar entry (authorize=%s)", async (authorize) => {
+    const query = mocks.query
+    mocks.query = `sidebar=1&${query}`
+    try {
+      render(<ThirdPartyAppLaunch authorize={authorize} />)
+      const fallback = await screen.findByRole("link", {
+        name: "Sign in with email",
+      })
+      await waitFor(() =>
+        expect(fallback.getAttribute("href")).toBe(
+          "https://housing.example/?signin=edgeos",
+        ),
+      )
+      expect(mocks.recovery).toHaveBeenCalledWith({
+        tenantId: "test-tenant",
+        appId: "01234567-89ab-4def-8000-0123456789ab",
+      })
+      expect(authorize ? mocks.issue : mocks.launch).toHaveBeenCalledWith(
+        expect.objectContaining({ sidebar: true }),
+      )
+    } finally {
+      mocks.query = query
+    }
+  })
+
+  it("omits the email link when the registration lookup returns 404", async () => {
+    const error = new ApiError(
+      { method: "GET", url: "/sign-in" },
+      { url: "/sign-in", ok: false, status: 404, statusText: "Not Found", body: null },
+      "Not Found",
+    )
+    mocks.recovery.mockImplementationOnce(() =>
+      Object.assign(Promise.reject(error), { cancel: vi.fn() }),
+    )
+    render(<ThirdPartyAppLaunch />)
+    await screen.findByText("Email sign-in is unavailable for this app.")
+    expect(screen.queryByRole("link", { name: "Sign in with email" })).toBeNull()
+    expect(screen.getByRole("link", { name: "Back to home" })).toBeTruthy()
+  })
+
+  it("keeps email recovery on temporary network failure", async () => {
+    mocks.recovery.mockImplementationOnce(() =>
+      Object.assign(Promise.reject(new TypeError("Offline")), { cancel: vi.fn() }),
+    )
+    render(<ThirdPartyAppLaunch />)
+    const link = await screen.findByRole("link", { name: "Sign in with email" })
+    expect(link.getAttribute("href")).toMatch(
+      /\/sso\/sign-in\/test-tenant\/test-app\?navigate=true$/,
+    )
+  })
+
+  it("offers email instead of repeating login on a second 401", async () => {
+    mocks.issue.mockRejectedValueOnce(
+      new ApiError(
+        { method: "POST", url: "/authorization-codes" },
+        {
+          url: "/authorization-codes",
+          ok: false,
+          status: 401,
+          statusText: "Unauthorized",
+          body: null,
+        },
+        "Unauthorized",
+      ),
+    )
+    render(<ThirdPartyAppLaunch authorize />)
+    const link = await screen.findByRole("link", { name: "Sign in with email" })
+    await waitFor(() =>
+      expect(link.getAttribute("href")).toBe(
+        "https://housing.example/?signin=edgeos",
+      ),
+    )
+    expect(mocks.issue).toHaveBeenCalledTimes(1)
+  })
+
   it("does not duplicate the issuance POST under StrictMode", async () => {
     render(
       <StrictMode>

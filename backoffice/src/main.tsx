@@ -10,17 +10,46 @@ import ReactDOM from "react-dom/client"
 import { ApiError, OpenAPI } from "./client"
 import { ThemeProvider } from "./components/theme-provider"
 import { Toaster } from "./components/ui/sonner"
+import { isKioskPath, kioskAuthorization } from "./lib/kiosk-auth"
 import "./index.css"
 import { routeTree } from "./routeTree.gen"
 
 OpenAPI.BASE = import.meta.env.VITE_API_URL
+// The kiosk page never reads the backoffice session; its own credentials are
+// attached per request by the interceptor below.
 OpenAPI.TOKEN = async () => {
+  if (isKioskPath(window.location.pathname)) return ""
   return localStorage.getItem("access_token") || ""
+}
+
+function sameOrigin(url: string) {
+  try {
+    const base = new URL(
+      OpenAPI.BASE || window.location.origin,
+      window.location.origin,
+    )
+    return new URL(url, window.location.origin).origin === base.origin
+  } catch {
+    return false
+  }
 }
 
 // Add X-Tenant-Id header for superadmin tenant context using request interceptor
 // This ensures the header is added fresh on every request
 OpenAPI.interceptors.request.use((config) => {
+  if (isKioskPath(window.location.pathname)) {
+    const headers = { ...config.headers } as Record<string, string>
+    delete headers.Authorization
+    const authorization = kioskAuthorization(
+      config.method ?? "GET",
+      config.url ?? "",
+      OpenAPI.BASE,
+    )
+    if (authorization) headers.Authorization = authorization
+    config.headers = headers as typeof config.headers
+    // Nothing else is attached to a request that leaves the API origin.
+    if (!sameOrigin(config.url ?? "")) return config
+  }
   const tenantId = localStorage.getItem("workspace_tenant_id")
   if (tenantId) {
     config.headers = {
@@ -33,6 +62,8 @@ OpenAPI.interceptors.request.use((config) => {
 
 const handleApiError = (error: Error) => {
   if (error instanceof ApiError && error.status === 401) {
+    // The kiosk handles its own 401s and never touches the staff session.
+    if (isKioskPath(window.location.pathname)) return
     localStorage.removeItem("access_token")
     if (window.location.pathname !== "/login") {
       router.navigate({ to: "/login" })

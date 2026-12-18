@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { MemoryExecutionStore } from "./execution-store.js"
 import { EdgeOSOperationCatalog } from "./operation-catalog.js"
@@ -8,6 +9,8 @@ const context = {
   popup: { id: "popup-1", tenant_id: "tenant-1", name: "Gathering" },
   user: { id: "user-1", email: "admin@example.com", role: "admin" as const },
 }
+
+const generatedSpec = process.env.EDGEOS_TEST_OPENAPI
 
 function response(body: unknown, status = 200) {
   return new Response(body === null ? null : JSON.stringify(body), {
@@ -66,6 +69,40 @@ const openapi = {
             schema: { type: "string" },
           },
         ],
+        responses: { "200": { content: { "application/json": {} } } },
+      },
+    },
+    "/api/v1/attendees/check-in/{code}": {
+      post: {
+        operationId: "attendees-post_check_in",
+        summary: "Post Check In",
+        tags: ["attendees"],
+        parameters: [
+          {
+            name: "code",
+            in: "path",
+            required: true,
+            schema: { type: "string" },
+          },
+          {
+            name: "popup_id",
+            in: "query",
+            required: true,
+            schema: { type: "string" },
+          },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["source"],
+                properties: { source: { type: "string" } },
+              },
+            },
+          },
+        },
         responses: { "200": { content: { "application/json": {} } } },
       },
     },
@@ -218,6 +255,23 @@ const openapi = {
         responses: { "200": { content: { "text/csv": {} } } },
       },
     },
+    "/api/v1/humans/me/consent": {
+      post: {
+        operationId: "submit_consent",
+        tags: ["humans"],
+        requestBody: {
+          content: { "application/json": { schema: { type: "object" } } },
+        },
+        responses: { "200": { content: { "application/json": {} } } },
+      },
+    },
+    "/api/v1/humans/updates-opt-in/export": {
+      get: {
+        operationId: "export_updates_opt_in",
+        tags: ["humans"],
+        responses: { "200": { content: { "text/csv": {} } } },
+      },
+    },
     "/api/v1/auth/login": {
       post: {
         operationId: "login",
@@ -225,6 +279,13 @@ const openapi = {
         requestBody: {
           content: { "application/json": { schema: { type: "object" } } },
         },
+        responses: { "200": { content: { "application/json": {} } } },
+      },
+    },
+    "/api/v1/applications/{application_id}/ai-evidence": {
+      get: {
+        operationId: "application-evidence-get_application_evidence",
+        tags: ["application-evidence"],
         responses: { "200": { content: { "application/json": {} } } },
       },
     },
@@ -240,6 +301,136 @@ const openapi = {
 
 describe("EdgeOSOperationCatalog", () => {
   afterEach(() => vi.unstubAllGlobals())
+
+  it.each([
+    ["/api/v1/waivers", "get"],
+    ["/api/v1/waivers/my", "get"],
+    ["/api/v1/waivers/example/signatures/example", "get"],
+    ["/api/v1/waivers/example/signatures/example/pdf", "get"],
+    ["/api/v1/waivers/example/publish", "post"],
+  ])("blocks %s (%s) even without a waiver tag", async (path, method) => {
+    const operationId = "sensitive_fixture"
+    const fetchMock = vi.fn().mockResolvedValueOnce(
+      response({
+        paths: {
+          [path]: {
+            [method]: {
+              operationId,
+              responses: {
+                "200": {
+                  content: path.endsWith("/pdf")
+                    ? { "application/pdf": {} }
+                    : { "application/json": {} },
+                },
+              },
+            },
+          },
+          "/api/v1/waivers-summary": {
+            get: {
+              operationId: "neighbor_fixture",
+              responses: { "200": { content: { "application/json": {} } } },
+            },
+          },
+        },
+      }),
+    )
+    vi.stubGlobal("fetch", fetchMock)
+    const catalog = new EdgeOSOperationCatalog("http://backend:8000")
+
+    expect(await catalog.search("")).toMatchObject([
+      { operationId: "neighbor_fixture" },
+    ])
+    await expect(catalog.describe(operationId)).rejects.toMatchObject({
+      status: 404,
+    })
+    await expect(
+      catalog.execute(operationId, context, {}, { toolCallId: "test-call" }),
+    ).rejects.toMatchObject({ status: 404 })
+    await expect(
+      catalog.download(operationId, context, {}),
+    ).rejects.toMatchObject({ status: 404 })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it("blocks the waiver flag through generic popup writes before approval or fetch", async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(response(openapi))
+    vi.stubGlobal("fetch", fetchMock)
+    const catalog = new EdgeOSOperationCatalog("http://backend:8000")
+    const operationId = "popups-update_popup"
+    const args = { body: { waivers_enabled: false } }
+
+    await expect(
+      catalog.preview(operationId, context, args),
+    ).rejects.toMatchObject({ status: 403 })
+    await expect(
+      catalog.execute(operationId, context, args, { toolCallId: "test-call" }),
+    ).rejects.toMatchObject({ status: 403 })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it.skipIf(!generatedSpec)(
+    "blocks all waiver operations from generated OpenAPI",
+    async () => {
+      if (!generatedSpec) throw new Error("Missing generated OpenAPI path")
+      const document = JSON.parse(readFileSync(generatedSpec, "utf8")) as {
+        paths: Record<string, Record<string, { operationId?: string }>>
+      }
+      const waiverOperations = Object.entries(document.paths)
+        .filter(
+          ([path]) =>
+            path === "/api/v1/waivers" || path.startsWith("/api/v1/waivers/"),
+        )
+        .flatMap(([, methods]) => Object.values(methods))
+        .flatMap((operation) =>
+          operation.operationId ? [operation.operationId] : [],
+        )
+      expect(waiverOperations.length).toBeGreaterThan(0)
+
+      const fetchMock = vi.fn().mockResolvedValueOnce(response(document))
+      vi.stubGlobal("fetch", fetchMock)
+      const catalog = new EdgeOSOperationCatalog("http://backend:8000")
+      const discoverableIds = (await catalog.search("waiver", 15)).map(
+        (operation) => operation.operationId,
+      )
+      for (const operationId of waiverOperations) {
+        expect(discoverableIds).not.toContain(operationId)
+        await expect(catalog.describe(operationId)).rejects.toMatchObject({
+          status: 404,
+        })
+        await expect(
+          catalog.execute(
+            operationId,
+            context,
+            {},
+            { toolCallId: "generated-call" },
+          ),
+        ).rejects.toMatchObject({ status: 404 })
+      }
+      for (const [path, method] of [
+        ["/api/v1/popups", "post"],
+        ["/api/v1/popups/{popup_id}", "patch"],
+      ] as const) {
+        const operationId = document.paths[path]?.[method]?.operationId
+        if (!operationId) throw new Error(`Missing ${method} ${path}`)
+        const popupWrite = await catalog.describe(operationId)
+        expect(popupWrite.arguments.body).toMatchObject({
+          schema: expect.any(Object),
+        })
+        expect(JSON.stringify(popupWrite.arguments.body)).not.toContain(
+          "waivers_enabled",
+        )
+        await expect(
+          catalog.execute(
+            operationId,
+            context,
+            { body: { waivers_enabled: true } },
+            { toolCallId: "popup-call" },
+          ),
+        ).rejects.toMatchObject({ status: 403 })
+      }
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+    },
+  )
 
   it("discovers reads and writes with resolved JSON body schemas", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(response(openapi)))
@@ -272,9 +463,34 @@ describe("EdgeOSOperationCatalog", () => {
       },
     })
     await expect(catalog.get("login")).rejects.toMatchObject({ status: 404 })
+    await expect(
+      catalog.get("application-evidence-get_application_evidence"),
+    ).rejects.toMatchObject({ status: 404 })
     await expect(catalog.get("list_ai_conversations")).rejects.toMatchObject({
       status: 404,
     })
+  })
+
+  it("keeps consent and opt-in downloads out of the assistant", async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(response(openapi))
+    vi.stubGlobal("fetch", fetchMock)
+    const catalog = new EdgeOSOperationCatalog("http://backend:8000")
+
+    for (const operationId of ["submit_consent", "export_updates_opt_in"]) {
+      await expect(catalog.search(operationId)).resolves.not.toContainEqual(
+        expect.objectContaining({ operationId }),
+      )
+      await expect(catalog.describe(operationId)).rejects.toMatchObject({
+        status: 404,
+      })
+      await expect(
+        catalog.execute(operationId, context, {}),
+      ).rejects.toMatchObject({ status: 404 })
+    }
+    await expect(
+      catalog.download("export_updates_opt_in", context, {}),
+    ).rejects.toMatchObject({ status: 404 })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
   it("prepares and streams declared file downloads without putting bytes in tool output", async () => {
@@ -521,6 +737,69 @@ describe("EdgeOSOperationCatalog", () => {
       operation: { operationId: "add_attendee_ticket", method: "POST" },
       requestId: "request-1",
     })
+  })
+
+  it.each([
+    "live",
+    "replayed",
+  ] as const)("omits waiver information recursively from %s check-in results", async (mode) => {
+    const checkInData = {
+      id: "ticket-1",
+      check_in_code: "TICKET1",
+      attendee: { id: "attendee-1", name: "Sample Attendee" },
+      product: { id: "product-1", name: "Gathering Pass" },
+      total_scans: 1,
+      last_scan_at: "2026-12-11T17:00:00Z",
+    }
+    const backendData = {
+      ...checkInData,
+      waiver_status: "signed",
+      waiver_required: true,
+      attendee: {
+        ...checkInData.attendee,
+        waiver_status: "signed",
+        waiver_required: true,
+      },
+      related_scans: [
+        { id: "ticket-2", waiver_status: "missing", waiver_required: true },
+      ],
+    }
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(response(openapi))
+      .mockResolvedValueOnce(response(backendData))
+    vi.stubGlobal("fetch", fetchMock)
+    const executionStore = new MemoryExecutionStore()
+    if (mode === "replayed") {
+      vi.spyOn(executionStore, "claim").mockResolvedValueOnce({
+        state: "completed",
+        result: { status: 200, data: backendData },
+      })
+    }
+    const catalog = new EdgeOSOperationCatalog(
+      "http://backend:8000",
+      executionStore,
+    )
+
+    const result = await catalog.execute(
+      "attendees-post_check_in",
+      context,
+      { path: { code: "TICKET1" }, body: { source: "qr" } },
+      { toolCallId: "check-in-call" },
+    )
+
+    expect(result).toHaveProperty("data", {
+      ...checkInData,
+      related_scans: [{ id: "ticket-2" }],
+    })
+    expect(fetchMock).toHaveBeenCalledTimes(mode === "live" ? 2 : 1)
+    if (mode === "live") {
+      expect(fetchMock).toHaveBeenNthCalledWith(
+        2,
+        "http://backend:8000/api/v1/attendees/check-in/TICKET1?popup_id=popup-1",
+        expect.objectContaining({ method: "POST" }),
+      )
+    }
   })
 
   it("rejects writes that combine records from multiple gatherings", async () => {

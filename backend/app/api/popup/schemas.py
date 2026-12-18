@@ -412,7 +412,15 @@ class PopupBase(SQLModel):
         default=True,
         sa_column=Column(Boolean, nullable=False, server_default="true"),
     )
+    application_ai_evidence_enabled: bool = Field(
+        default=False,
+        sa_column=Column(Boolean, nullable=False, server_default="false"),
+    )
     self_check_in_enabled: bool = Field(
+        default=False,
+        sa_column=Column(Boolean, nullable=False, server_default="false"),
+    )
+    waivers_enabled: bool = Field(
         default=False,
         sa_column=Column(Boolean, nullable=False, server_default="false"),
     )
@@ -563,7 +571,9 @@ class PopupCreate(SQLModel):
     contribution_description: str | None = None
     application_layout: ApplicationLayout = ApplicationLayout.single_page
     events_enabled: bool = True
+    application_ai_evidence_enabled: bool = False
     self_check_in_enabled: bool = False
+    waivers_enabled: bool = False
     show_attendee_directory: bool = False
     badges_enabled: bool = False
     edit_passes_enabled: bool = False
@@ -706,7 +716,9 @@ class PopupUpdate(SQLModel):
     contribution_description: str | None = None
     application_layout: ApplicationLayout | None = None
     events_enabled: bool | None = None
+    application_ai_evidence_enabled: bool = False
     self_check_in_enabled: bool | None = None
+    waivers_enabled: bool | None = None
     show_attendee_directory: bool | None = None
     directory_fields: list[dict] | None = None
 
@@ -888,6 +900,7 @@ class PopupPublic(SQLModel):
     contribution_description: str | None = None
     application_layout: ApplicationLayout = ApplicationLayout.single_page
     events_enabled: bool = True
+    waivers_enabled: bool = False
     accommodation_min_stay: int = 1
     show_attendee_directory: bool = False
     directory_fields: list[dict] = []
@@ -918,6 +931,7 @@ class PopupCheckInPublic(BaseModel):
     end_date: date | None = None
     image_url: str | None = None
     self_check_in_enabled: bool = False
+    waivers_enabled: bool = False
 
     model_config = ConfigDict(from_attributes=True)
 

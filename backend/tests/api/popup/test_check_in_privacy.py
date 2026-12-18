@@ -21,6 +21,7 @@ SCANNER_FIELDS = {
     "end_date",
     "image_url",
     "self_check_in_enabled",
+    "waivers_enabled",
 }
 
 

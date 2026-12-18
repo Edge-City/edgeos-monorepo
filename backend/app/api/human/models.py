@@ -5,19 +5,23 @@ from typing import TYPE_CHECKING
 from sqlalchemy import (
     Boolean,
     DateTime,
+    Enum,
     Index,
     Numeric,
     String,
     Text,
     UniqueConstraint,
+    event,
     func,
+    inspect,
     text,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
+from sqlalchemy.orm.attributes import flag_modified
 from sqlmodel import Column, Field, Relationship, SQLModel
 
 from app.api.group.models import GroupLeaders, GroupMembers
-from app.api.human.schemas import HumanBase
+from app.api.human.schemas import HumanBase, UpdatesOptIn
 from app.api.shared.enums import HumanRating
 from app.api.shared.models import CommentMixin
 from app.utils.email import register_email_normalization
@@ -39,6 +43,7 @@ class Humans(HumanBase, table=True):
             unique=True,
         ),
         UniqueConstraint("public_profile_token", name="uq_humans_public_profile_token"),
+        UniqueConstraint("tenant_id", "id", name="uq_humans_tenant_id_id"),
     )
 
     id: uuid.UUID = Field(
@@ -48,6 +53,24 @@ class Humans(HumanBase, table=True):
             primary_key=True,
         ),
     )
+
+    terms_accepted_version: str | None = Field(default=None, max_length=64)
+    terms_accepted_at: datetime | None = Field(
+        default=None, sa_column=Column(DateTime(timezone=True))
+    )
+    updates_opt_in: UpdatesOptIn | None = Field(
+        default=UpdatesOptIn.NOT_ASKED,
+        sa_column=Column(
+            Enum(UpdatesOptIn, name="updates_opt_in", values_callable=list),
+            nullable=True,
+            server_default="not_asked",
+        ),
+    )
+    updates_opt_in_at: datetime | None = Field(
+        default=None, sa_column=Column(DateTime(timezone=True))
+    )
+    updates_opt_in_source: str | None = Field(default=None, max_length=64)
+    updates_opt_in_email: str | None = Field(default=None, max_length=255)
 
     # Public profile share link (SIM-108). The token is opaque, generated on
     # first read and regenerable; sharing is off until the human opts in.
@@ -115,7 +138,22 @@ class Humans(HumanBase, table=True):
         return None
 
 
-register_email_normalization(Humans, "email")
+register_email_normalization(Humans, "email", "updates_opt_in_email")
+
+
+@event.listens_for(Humans, "before_update")
+def _invalidate_email_challenge(_mapper, _connection, human: Humans) -> None:
+    # Runs after normalization, so case-only edits keep the same recipient.
+    if not inspect(human).attrs.email.history.has_changes():
+        return
+    human.auth_code = None
+    human.code_expiration = None
+    human.auth_attempts = 0
+    human.auth_code_origin = None
+    # A code may have been issued since this instance was loaded. Include the
+    # reset in the email UPDATE even when the local values were already empty.
+    for field in ("auth_code", "code_expiration", "auth_attempts", "auth_code_origin"):
+        flag_modified(human, field)
 
 
 class HumanDirectorySettings(SQLModel, table=True):

@@ -68,7 +68,9 @@ const CityProvider = ({
   useEffect(() => {
     if (!popupsLoaded) return
     if (!currentSlug) return
-    if (cityFromUrl) return
+    // A partner authorization is bound to its original popup. Never retry a
+    // stale launch or consent request on the user's first visible gathering.
+    if (cityFromUrl || params.appId) return
     const fallback = visiblePortalFallback(popups, lastValidCity)
     if (!fallback?.slug) {
       router.replace("/portal")
@@ -83,6 +85,7 @@ const CityProvider = ({
   }, [
     popupsLoaded,
     currentSlug,
+    params.appId,
     cityFromUrl,
     lastValidCity,
     popups,

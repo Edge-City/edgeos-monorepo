@@ -19,6 +19,7 @@ import {
 import { QueryErrorBoundary } from "@/components/Common/QueryErrorBoundary"
 import { StatusBadge } from "@/components/Common/StatusBadge"
 import { WorkspaceAlert } from "@/components/Common/WorkspaceAlert"
+import { UpdatesOptInExportButton } from "@/components/Humans/UpdatesOptInExportButton"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import {
@@ -435,8 +436,9 @@ function Humans() {
             End-users who interact with your gatherings
           </p>
         </div>
-        {isContextReady && (
-          <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2">
+          <UpdatesOptInExportButton />
+          {isContextReady && (
             <Button
               variant="outline"
               onClick={handleExport}
@@ -454,8 +456,8 @@ function Humans() {
                   ? "Export filtered CSV"
                   : "Export CSV"}
             </Button>
-          </div>
-        )}
+          )}
+        </div>
       </div>
       {!needsTenantSelection && <HumansTable />}
     </div>

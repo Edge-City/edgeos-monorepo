@@ -131,7 +131,9 @@ def scanner_authenticate(
         },
     )
 
-    access_token = create_access_token(subject=user.id, token_type="user")
+    access_token = create_access_token(
+        subject=user.id, token_type="user", scanner_session=True
+    )
     logger.info("Scanner operator authenticated: {}", recipient_ref(user.email))
 
     return Token(access_token=access_token)
@@ -173,7 +175,9 @@ def human_authenticate(
         code=request.code,
     )
 
-    access_token = create_access_token(subject=human.id, token_type="human")
+    access_token = create_access_token(
+        subject=human.id, token_type="human", verified_email=request.email
+    )
     logger.info("Human authenticated: {}", recipient_ref(human.email))
 
     return Token(access_token=access_token)

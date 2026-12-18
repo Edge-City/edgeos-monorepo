@@ -1,8 +1,9 @@
 import uuid
 from datetime import date, datetime
+from enum import StrEnum
 from typing import ClassVar
 
-from pydantic import BaseModel, ConfigDict, field_validator
+from pydantic import BaseModel, ConfigDict, StrictBool, field_validator
 from pydantic import Field as PydanticField
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlmodel import Column, DateTime, Field, SQLModel
@@ -123,6 +124,33 @@ class HumanSelfPublic(BaseModel):
     picture_url: str | None = None
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class UpdatesOptIn(StrEnum):
+    NOT_ASKED = "not_asked"
+    YES = "yes"
+    NO = "no"
+
+
+class ConsentUpdate(BaseModel):
+    terms_version: str = PydanticField(max_length=64)
+    updates_opt_in: StrictBool | None
+
+
+class ConsentPublic(BaseModel):
+    terms_version: str | None
+    terms_url: str | None
+    terms_accepted_version: str | None
+    terms_accepted_at: datetime | None
+    updates_opt_in: UpdatesOptIn
+    updates_opt_in_at: datetime | None
+    updates_opt_in_source: str | None
+    needs_terms: bool
+    ask_updates: bool
+
+
+class HumanMe(HumanSelfPublic):
+    consent: ConsentPublic
 
 
 class HumanPublic(HumanSelfPublic):

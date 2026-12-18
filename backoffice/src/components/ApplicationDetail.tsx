@@ -27,6 +27,11 @@ import {
   type ScholarshipDecisionRequest,
 } from "@/client"
 import { ApplicationAccessSources } from "@/components/applications/ApplicationAccessSources"
+import { ApplicationAiEvidence } from "@/components/applications/ApplicationAiEvidence"
+import {
+  type ApplicationAnswer,
+  ApplicationAnswers,
+} from "@/components/applications/ApplicationAnswers"
 import { ApplicationCommentThread } from "@/components/applications/ApplicationCommentThread"
 import { ApplicationRelatedRecords } from "@/components/applications/ApplicationRelatedRecords"
 import { StatusBadge } from "@/components/Common/StatusBadge"
@@ -49,7 +54,6 @@ import { Separator } from "@/components/ui/separator"
 import { Textarea } from "@/components/ui/textarea"
 import useAuth from "@/hooks/useAuth"
 import useCustomToast from "@/hooks/useCustomToast"
-import { cn } from "@/lib/utils"
 import { createErrorHandler } from "@/utils"
 
 // ========================
@@ -874,13 +878,17 @@ function GrantCreditPanel({
 
 interface ApplicationDetailProps {
   application: ApplicationPublic
+  /** A change was saved: refresh, stay on this application. */
   onReviewSuccess: () => void
+  /** The vote or skip is recorded: this application is done with. */
+  onReviewComplete?: (applicationId: string) => void
   headerExtra?: ReactNode
 }
 
 export function ApplicationDetail({
   application,
   onReviewSuccess,
+  onReviewComplete,
   headerExtra,
 }: ApplicationDetailProps) {
   const { isAdmin, isOperatorOrAbove } = useAuth()
@@ -926,6 +934,7 @@ export function ApplicationDetail({
   const handleReviewSuccess = () => {
     refetchReviews()
     onReviewSuccess()
+    onReviewComplete?.(application.id)
   }
 
   const getFieldLabel = (fieldName: string): string => {
@@ -1000,44 +1009,37 @@ export function ApplicationDetail({
     sectioned: sectionedCustomFields,
   } = getCustomFieldsBySection()
 
-  const renderCustomField = (key: string, value: unknown) => {
+  const toAnswer = (key: string, value: unknown): ApplicationAnswer => {
     const fieldDef = schema?.custom_fields?.[key]
     if (fieldDef?.type === "signature") {
       const sig = (value ?? {}) as { signature?: string; signed_at?: string }
-      return (
-        <div key={key} className="sm:col-span-2">
-          {sig.signature ? (
-            <div className="space-y-1">
-              <img
-                src={sig.signature}
-                alt="Signature"
-                className="h-16 rounded-md border bg-white object-contain"
-              />
-              {sig.signed_at && (
-                <p className="text-xs text-muted-foreground">
-                  Signed on {new Date(sig.signed_at).toLocaleDateString()}
-                </p>
-              )}
-            </div>
-          ) : (
-            <p className="text-sm text-muted-foreground">—</p>
-          )}
-        </div>
-      )
+      return {
+        key,
+        label: getFieldLabel(key),
+        value: "",
+        content: sig.signature ? (
+          <div className="space-y-1">
+            <img
+              src={sig.signature}
+              alt="Signature"
+              className="h-16 rounded-md border bg-white object-contain"
+            />
+            {sig.signed_at && (
+              <p className="text-xs text-muted-foreground">
+                Signed on {new Date(sig.signed_at).toLocaleDateString()}
+              </p>
+            )}
+          </div>
+        ) : (
+          "—"
+        ),
+      }
     }
-    const formatted = formatFieldValue(key, value)
-    const hasUnbreakableWord = formatted
-      .split(/\s+/)
-      .some((word) => word.length > 24)
-    const fullRow = hasUnbreakableWord
-    return (
-      <div key={key} className={cn("min-w-0", fullRow && "sm:col-span-2")}>
-        <p className="text-xs text-muted-foreground break-words">
-          {getFieldLabel(key)}
-        </p>
-        <p className="text-sm break-words">{formatted}</p>
-      </div>
-    )
+    return {
+      key,
+      label: getFieldLabel(key),
+      value: formatFieldValue(key, value),
+    }
   }
 
   const votingPanel = (
@@ -1067,6 +1069,10 @@ export function ApplicationDetail({
   )
   const showGrantCredit = isAdmin && application.status === "accepted"
   const showComments = application.status !== "draft" && isOperatorOrAbove
+  const showAiEvidence =
+    application.status !== "draft" &&
+    isOperatorOrAbove &&
+    popup?.application_ai_evidence_enabled === true
   const hasTools = showScholarship || showGrantCredit || showComments
   const hasSidebar = canReview || Boolean(hasReviews) || hasTools
 
@@ -1195,11 +1201,11 @@ export function ApplicationDetail({
         {unsectionedCustomFields.length > 0 && (
           <>
             <Separator />
-            <div className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
-              {unsectionedCustomFields.map(([key, value]) =>
-                renderCustomField(key, value),
+            <ApplicationAnswers
+              answers={unsectionedCustomFields.map(([key, value]) =>
+                toAnswer(key, value),
               )}
-            </div>
+            />
           </>
         )}
 
@@ -1208,10 +1214,11 @@ export function ApplicationDetail({
           ([sectionId, { label: sectionLabel, fields }]) => (
             <div key={sectionId}>
               <Separator />
-              <InlineSection title={sectionLabel} className="capitalize pt-4">
-                <div className="grid gap-x-6 gap-y-3 sm:grid-cols-2 py-3">
-                  {fields.map(([key, value]) => renderCustomField(key, value))}
-                </div>
+              <InlineSection title={sectionLabel} className="pt-4">
+                <ApplicationAnswers
+                  className="py-3"
+                  answers={fields.map(([key, value]) => toAnswer(key, value))}
+                />
               </InlineSection>
             </div>
           ),
@@ -1233,6 +1240,13 @@ export function ApplicationDetail({
               ))}
             </InlineSection>
           </>
+        )}
+
+        {showAiEvidence && (
+          <ApplicationAiEvidence
+            applicationId={application.id}
+            popupId={application.popup_id}
+          />
         )}
 
         <Separator />

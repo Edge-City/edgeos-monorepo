@@ -8,6 +8,7 @@ import type { CompanionParticipation } from "@/client"
 import { CompanionPasses } from "@/components/CompanionPasses"
 import { Button, ButtonAnimated } from "@/components/ui/button"
 import { Loader } from "@/components/ui/Loader"
+import WaiverPassesEntry from "@/components/waivers/WaiverPassesEntry"
 import useHumanAttendeesQuery from "@/hooks/useHumanAttendeesQuery"
 import useHumanPaymentsQuery from "@/hooks/useHumanPaymentsQuery"
 import { useHumanPopupAccess } from "@/hooks/useHumanPopupAccess"
@@ -294,6 +295,7 @@ export default function HomePasses() {
           {t("passes.your_purchases_description")}
         </p>
       </div>
+      <WaiverPassesEntry />
 
       <div>
         {passSections.map((section, index) => (

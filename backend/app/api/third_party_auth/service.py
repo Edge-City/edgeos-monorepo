@@ -65,15 +65,20 @@ def authorize_grant(db: Session, grant: ThirdPartyGrants) -> ThirdPartyApps:
     if set(app.allowed_token_scopes) - set(THIRD_PARTY_TOKEN_SCOPES_MAX):
         raise invalid_grant()
     if grant.origin == "sso":
-        from app.api.popup.home import get_accessible_home
-        from app.api.third_party_sso.service import require_enabled_app
+        from app.api.third_party_sso.service import launch_target
 
         popup = db.get(Popups, grant.popup_id, populate_existing=True)
         if not popup or popup.tenant_id != grant.tenant_id:
             raise invalid_grant()
         try:
-            get_accessible_home(db, popup.slug, grant.tenant_id, grant.human_id)
-            require_enabled_app(db, popup, grant.app_id)
+            launch_target(
+                db,
+                popup.slug,
+                grant.tenant_id,
+                grant.human_id,
+                grant.app_id,
+                grant.sidebar,
+            )
         except HTTPException as exc:
             raise invalid_grant() from exc
         if app.sso_redirect_uri != grant.redirect_uri:
@@ -129,6 +134,7 @@ def issue_pair(
     scopes: list[str],
     *,
     origin: Literal["sso", "otp"],
+    sidebar: bool = False,
     popup_id: uuid.UUID | None = None,
     redirect_uri: str | None = None,
 ) -> ThirdPartyTokenPair:
@@ -143,6 +149,7 @@ def issue_pair(
         app_id=app.id,
         popup_id=popup_id,
         origin=origin,
+        sidebar=sidebar,
         redirect_uri=redirect_uri,
         scopes=sorted(
             set(scopes)
