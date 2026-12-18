@@ -1,9 +1,10 @@
 import uuid
+from functools import partial
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response, status
 from sqlalchemy.exc import IntegrityError
-from sqlmodel import select
+from sqlmodel import Session, select
 
 from app.api.payment.crud import payments_crud
 from app.api.payment.schemas import PaymentStatus
@@ -75,6 +76,29 @@ def _default_flow_or_404(db, popup_id: uuid.UUID):
             detail="Sales flow not found",
         )
     return flow
+
+
+def _require_waiver_admin(role: UserRole) -> None:
+    if role not in {UserRole.ADMIN, UserRole.SUPERADMIN}:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only admins can change waiver collection.",
+        )
+
+
+def _audit_waiver_collection(
+    db: Session, popup: Popups, *, actor_id: uuid.UUID
+) -> None:
+    from app.api.waiver.crud import WaiverActor, audit
+
+    audit(
+        db,
+        popup,
+        WaiverActor(user_id=actor_id),
+        "popup",
+        popup.id,
+        "waivers_enabled" if popup.waivers_enabled else "waivers_disabled",
+    )
 
 
 @router.get("/check-in/list", response_model=ListModel[PopupCheckInPublic])
@@ -324,6 +348,9 @@ def create_popup(
     current_user: CurrentOperatorJwtOnly,
     x_tenant_id: Annotated[str | None, Header(alias="X-Tenant-Id")] = None,
 ) -> PopupAdmin:
+    if popup_in.waivers_enabled:
+        _require_waiver_admin(current_user.role)
+
     if (
         popup_in.sidebar_config is not None or popup_in.theme_config is not None
     ) and current_user.role not in {
@@ -383,7 +410,15 @@ def create_popup(
         )
 
     try:
-        popup = crud.create(db, popup_in)
+        popup = crud.create(
+            db,
+            popup_in,
+            before_commit=(
+                partial(_audit_waiver_collection, actor_id=current_user.id)
+                if popup_in.waivers_enabled
+                else None
+            ),
+        )
     except IntegrityError as exc:
         db.rollback()
         if "uq_popups_tenant_slug" in str(getattr(exc, "orig", exc)):
@@ -449,7 +484,20 @@ def update_popup(
             detail="Only admins can customize the portal sidebar or theme",
         )
 
-    popup = crud.get(db, popup_id)
+    fields_set = popup_in.model_fields_set
+    if "waivers_enabled" in fields_set:
+        if popup_in.waivers_enabled is None:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="waivers_enabled must be true or false.",
+            )
+        # Compare against the locked value so concurrent writes cannot bypass
+        # the role check or record an audit event for a transition that didn't happen.
+        popup = db.exec(
+            select(Popups).where(Popups.id == popup_id).with_for_update()
+        ).one_or_none()
+    else:
+        popup = crud.get(db, popup_id)
 
     if not popup:
         raise HTTPException(
@@ -457,9 +505,15 @@ def update_popup(
             detail="Popup not found",
         )
 
+    waiver_changed = (
+        "waivers_enabled" in fields_set
+        and popup_in.waivers_enabled != popup.waivers_enabled
+    )
+    if waiver_changed:
+        _require_waiver_admin(current_user.role)
+
     # A PATCH may send only one side of the range, so check it against the
     # value it leaves in place.
-    fields_set = popup_in.model_fields_set
     try:
         validate_popup_date_range(
             popup_in.start_date if "start_date" in fields_set else popup.start_date,
@@ -547,6 +601,8 @@ def update_popup(
         if simplefi_account_changed:
             apply_simplefi_account(updated, simplefi_account)
             db.add(updated)
+        if waiver_changed:
+            _audit_waiver_collection(db, updated, actor_id=current_user.id)
 
         if door_to_retype is not None:
             # The name follows the type while it is still the one we gave it. A
@@ -571,8 +627,6 @@ def update_popup(
     # Lazy-open the main-platform DB session only on status transition so other
     # popup PATCH calls don't carry a second connection.
     if popup_in.status is not None and popup_in.status != old_status:
-        from sqlmodel import Session  # noqa: PLC0415
-
         from app.api.tenant.models import Tenants  # noqa: PLC0415
         from app.core.dependencies.users import engine as main_engine  # noqa: PLC0415
         from app.core.redis import domain_cache  # noqa: PLC0415

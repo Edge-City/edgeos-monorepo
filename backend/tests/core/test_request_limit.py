@@ -191,7 +191,11 @@ def test_cors_middleware_wraps_the_request_limit() -> None:
     from app.core.logging import RequestContextMiddleware
     from app.main import application
 
-    # user_middleware is outermost first.
+    # Request logging includes preflights and time spent queued. Waiver
+    # redaction wraps the logger, outside this ordering constraint.
     order = [m.cls for m in application.user_middleware]
-    assert order[0] is RequestContextMiddleware
-    assert order.index(CORSMiddleware) < order.index(ConcurrencyLimitMiddleware)
+    assert (
+        order.index(RequestContextMiddleware)
+        < order.index(CORSMiddleware)
+        < order.index(ConcurrencyLimitMiddleware)
+    )
