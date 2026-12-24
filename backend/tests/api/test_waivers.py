@@ -919,7 +919,7 @@ def test_roster_tracks_admission_status_and_resign_cutoff(
     assert _roster(client, popup, admin, required=True, status="signed")["total"] == 1
 
 
-@pytest.mark.parametrize("prompt", [None, "Photo terms. " * 900])
+@pytest.mark.parametrize("prompt", [None, "Photo terms. " * 900], ids=["absent", "long"])
 def test_pdf_photo_answers_stay_with_prompt(prompt):
     now = datetime.now(UTC)
     version = WaiverTemplateVersion(
@@ -960,11 +960,15 @@ def test_pdf_photo_answers_stay_with_prompt(prompt):
             for page in pdf.pages
         ]
     if prompt:
-        assert "Morgan Example's answer: Yes" in pages[0]
-        assert "Riley Example's answer: No" in pages[0]
-        assert "Alex Example's answer: Not recorded" in pages[0]
-        assert "Photo terms." in pages[0] and "Photo terms." in pages[1]
-        assert "Execution certificate" not in pages[0]
+        start = next(i for i, page in enumerate(pages) if "Photo consent" in page)
+        end = max(i for i, page in enumerate(pages) if "Photo terms." in page)
+        assert end > start
+        section = pages[end]
+        assert section.rindex("Photo terms.") < section.index("answer:")
+        assert "Morgan Example's answer: Yes" in section
+        assert "Riley Example's answer: No" in section
+        assert "Alex Example's answer: Not recorded" in section
+        assert "Photo terms." in pages[start]
     else:
         assert "answer:" not in " ".join(pages)
 

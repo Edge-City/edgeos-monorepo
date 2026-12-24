@@ -136,14 +136,22 @@ def create_pdf(
     text(content.get("esign_notice", ""))
     text(content.get("guardian_notice", ""))
     participants = sorted(participants, key=lambda p: p.attendee_id)
-    if content.get("photo_prompt") and settings.get("photo_consent_enabled"):
-        text("Photo consent", "Heading2")
+    prompt = content.get("photo_prompt")
+    if prompt and settings.get("photo_consent_enabled"):
+        heading = ParagraphStyle(
+            "PhotoHeading", parent=styles["Heading2"], keepWithNext=True
+        )
+        story.append(Paragraph("Photo consent", heading))
+        prompt_style = ParagraphStyle(
+            "PhotoPrompt", parent=styles["BodyText"], keepWithNext=True
+        )
+        story.append(Paragraph(_markup(prompt), prompt_style))
         answer_style = ParagraphStyle(
             "PhotoAnswer",
             parent=styles["BodyText"],
             fontName="Helvetica-Bold",
             leftIndent=12,
-            keepWithNext=True,
+            spaceAfter=6,
         )
         for participant in participants:
             answer = _answer(participant.photo_consent)
@@ -153,7 +161,8 @@ def create_pdf(
                     answer_style,
                 )
             )
-    text(content.get("photo_prompt", ""))
+    else:
+        text(prompt)
 
     acknowledgments = content.get("required_acknowledgments", [])
     if acknowledgments:
@@ -164,7 +173,10 @@ def create_pdf(
                 "Answer", _answer(signature.acknowledgments.get(acknowledgment["id"]))
             )
 
-    text("Execution certificate", "Heading1")
+    certificate_style = ParagraphStyle(
+        "Certificate", parent=styles["Heading1"], spaceBefore=16
+    )
+    story.append(Paragraph("Execution certificate", certificate_style))
     field("Execution ID", signature.id)
     field("Signed at (UTC)", _timestamp(signature.created_at))
     field("Electronic signature consent (UTC)", _timestamp(signature.esign_consent_at))
