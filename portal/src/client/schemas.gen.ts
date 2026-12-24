@@ -21107,6 +21107,40 @@ export const LegacyCandidateSchema = {
 
 export const LegacyImportReportSchema = {
     properties: {
+        photo_consent_warning: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Photo Consent Warning'
+        },
+        dry_run: {
+            type: 'boolean',
+            title: 'Dry Run'
+        },
+        total: {
+            type: 'integer',
+            title: 'Total'
+        },
+        pending_verification: {
+            type: 'integer',
+            title: 'Pending Verification',
+            default: 0
+        },
+        pdfs_missing: {
+            type: 'integer',
+            title: 'Pdfs Missing',
+            default: 0
+        },
+        pdfs_not_in_csv: {
+            type: 'integer',
+            title: 'Pdfs Not In Csv',
+            default: 0
+        },
         imported: {
             type: 'integer',
             title: 'Imported'
@@ -21139,7 +21173,7 @@ export const LegacyImportReportSchema = {
         }
     },
     type: 'object',
-    required: ['imported', 'duplicates', 'invalid', 'pdfs_linked', 'rows', 'pdf_issues'],
+    required: ['photo_consent_warning', 'dry_run', 'total', 'imported', 'duplicates', 'invalid', 'pdfs_linked', 'rows', 'pdf_issues'],
     title: 'LegacyImportReport'
 } as const;
 
@@ -21195,7 +21229,7 @@ export const LegacyPDFIssueSchema = {
         },
         issue: {
             type: 'string',
-            enum: ['invalid_filename', 'no_participant_row', 'duplicate_pdf', 'invalid_pdf', 'invalid_archive_entry', 'pdf_conflict'],
+            enum: ['invalid_filename', 'ambiguous_pdf', 'no_participant_row', 'duplicate_pdf', 'invalid_pdf', 'invalid_archive_entry', 'pdf_conflict'],
             title: 'Issue'
         }
     },
@@ -21234,6 +21268,17 @@ export const LegacyParticipantSchema = {
             type: 'string',
             format: 'date-time',
             title: 'Signed At'
+        },
+        unzoned_waiver_date: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Unzoned Waiver Date'
         },
         photo_consent: {
             anyOf: [

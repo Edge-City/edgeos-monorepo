@@ -4499,6 +4499,12 @@ export type LegacyCandidate = {
 };
 
 export type LegacyImportReport = {
+    photo_consent_warning: (string | null);
+    dry_run: boolean;
+    total: number;
+    pending_verification?: number;
+    pdfs_missing?: number;
+    pdfs_not_in_csv?: number;
     imported: number;
     duplicates: number;
     invalid: number;
@@ -4523,6 +4529,7 @@ export type LegacyParticipant = {
     last_name: string;
     date_of_birth: string;
     signed_at: string;
+    unzoned_waiver_date?: (string | null);
     photo_consent?: (boolean | null);
     guardian_name?: (string | null);
     email?: (string | null);
@@ -4533,10 +4540,10 @@ export type LegacyParticipant = {
 
 export type LegacyPDFIssue = {
     file: number;
-    issue: 'invalid_filename' | 'no_participant_row' | 'duplicate_pdf' | 'invalid_pdf' | 'invalid_archive_entry' | 'pdf_conflict';
+    issue: 'invalid_filename' | 'ambiguous_pdf' | 'no_participant_row' | 'duplicate_pdf' | 'invalid_pdf' | 'invalid_archive_entry' | 'pdf_conflict';
 };
 
-export type issue = 'invalid_filename' | 'no_participant_row' | 'duplicate_pdf' | 'invalid_pdf' | 'invalid_archive_entry' | 'pdf_conflict';
+export type issue = 'invalid_filename' | 'ambiguous_pdf' | 'no_participant_row' | 'duplicate_pdf' | 'invalid_pdf' | 'invalid_archive_entry' | 'pdf_conflict';
 
 export type LegacyRecords = {
     results: Array<LegacyWaiverPublic>;
@@ -12558,6 +12565,7 @@ export type WaiversRemindWaiverAttendeeData = {
 export type WaiversRemindWaiverAttendeeResponse = (WaiverReminderOutcome);
 
 export type WaiversImportLegacyWaiversData = {
+    dryRun?: boolean;
     formData: {
         participant_csv: (Blob | File);
         pdfs?: Array<((Blob | File))>;
@@ -12574,6 +12582,7 @@ export type WaiversGetLegacyWaiversData = {
     hasPdf?: (boolean | null);
     limit?: number;
     offset?: number;
+    pendingOnly?: boolean;
     popupId: string;
     sourceWaiverId?: (string | null);
     status?: ('unmatched' | 'proposed' | 'legacy' | 'rejected' | null);

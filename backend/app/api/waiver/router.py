@@ -15,7 +15,7 @@ from loguru import logger
 from python_multipart.exceptions import MultipartParseError
 from sqlalchemy import or_
 from sqlalchemy.engine import Engine
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlmodel import Session, col, select
 from starlette.datastructures import UploadFile
 from starlette.formparsers import MultiPartException, MultiPartParser
@@ -1002,6 +1002,7 @@ async def import_legacy_waivers(
     tenant_id: StaffTenantID,
     user: CurrentAdmin,
     write_db: SessionDep,
+    dry_run: bool = False,
 ) -> legacy.LegacyImportReport:
     popup = await run_in_threadpool(
         crud.get_popup, db, tenant_id, popup_id=popup_id, enabled=False
@@ -1050,7 +1051,11 @@ async def import_legacy_waivers(
             csv_file.file,
             files,
             archive.file if archive else None,
+            dry_run=dry_run,
         )
+    except SQLAlchemyError:
+        # Driver errors can include the full bound participant JSON.
+        raise HTTPException(503, "The waiver database is unavailable.") from None
     finally:
         await form.close()
 
@@ -1062,6 +1067,7 @@ def get_legacy_waivers(
     tenant_id: StaffTenantID,
     user: CurrentAdmin,
     status: legacy.LegacyState | None = None,
+    pending_only: bool = False,
     source_waiver_id: Annotated[str | None, Query(max_length=128)] = None,
     attendee_id: UUID | None = None,
     has_pdf: bool | None = None,
@@ -1075,6 +1081,7 @@ def get_legacy_waivers(
         WaiverActor(user_id=user.id),
         status=status,
         source_waiver_id=source_waiver_id,
+        pending_only=pending_only,
         attendee_id=attendee_id,
         has_pdf=has_pdf,
         limit=limit,

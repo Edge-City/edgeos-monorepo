@@ -8,6 +8,7 @@ from uuid import UUID
 
 from fastapi import HTTPException
 from sqlalchemy import and_, or_
+from sqlalchemy.exc import SQLAlchemyError
 from sqlmodel import Session, col, select
 
 import app.models  # noqa: F401  # Load ORM relationship targets before querying.
@@ -23,6 +24,7 @@ def main() -> None:
     parser.add_argument("--popup-id", type=UUID, required=True)
     parser.add_argument("--actor-user-id", type=UUID, required=True)
     parser.add_argument("participant_csv", type=Path)
+    parser.add_argument("--dry-run", action="store_true", help="Check without saving.")
     originals = parser.add_mutually_exclusive_group()
     originals.add_argument("--pdf", action="append", type=Path, default=[])
     originals.add_argument("--pdf-zip", type=Path)
@@ -60,10 +62,18 @@ def main() -> None:
                 stack.enter_context(args.pdf_zip.open("rb")) if args.pdf_zip else None
             )
             report = legacy.import_smartwaiver(
-                db, popup, crud.WaiverActor(user_id=actor_id), csv_file, files, archive
+                db,
+                popup,
+                crud.WaiverActor(user_id=actor_id),
+                csv_file,
+                files,
+                archive,
+                dry_run=args.dry_run,
             )
     except HTTPException as exc:
         parser.exit(1, f"{exc.detail}\n")
+    except SQLAlchemyError:
+        parser.exit(1, "The waiver database is unavailable.\n")
     except OSError:
         parser.exit(1, "An import file could not be read.\n")
     sys.stdout.write(report.model_dump_json(indent=2) + "\n")
