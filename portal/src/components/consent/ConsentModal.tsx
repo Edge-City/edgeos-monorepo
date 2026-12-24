@@ -16,6 +16,10 @@ import {
 import { Label } from "@/components/ui/label"
 import { useTenant } from "@/providers/tenantProvider"
 
+// A fixed corner radius: the shared checkbox follows the theme radius, which
+// turns the box into a circle (a radio button) in rounded themes.
+const CHECKBOX_CLASS = "mt-0.5 rounded-[4px]"
+
 export type ConsentModalProps = {
   termsUrl: string | null
   /** Offer the optional updates checkbox. */
@@ -69,7 +73,7 @@ export default function ConsentModal({
           <div className="flex items-start gap-3">
             <Checkbox
               id={termsId}
-              className="mt-0.5"
+              className={CHECKBOX_CLASS}
               checked={termsChecked}
               onCheckedChange={(v) => setTermsChecked(v === true)}
               required
@@ -97,7 +101,7 @@ export default function ConsentModal({
             <div className="flex items-start gap-3">
               <Checkbox
                 id={updatesId}
-                className="mt-0.5"
+                className={CHECKBOX_CLASS}
                 checked={updatesChecked}
                 onCheckedChange={(v) => setUpdatesChecked(v === true)}
                 aria-describedby={`${updatesId}-hint`}
@@ -128,18 +132,17 @@ export default function ConsentModal({
           </div>
         </div>
 
-        <DialogFooter className="gap-2 sm:flex-wrap sm:space-x-0">
-          <Button
+        <DialogFooter className="flex-row flex-wrap items-center justify-between gap-x-4 gap-y-2 sm:space-x-0">
+          <button
             type="button"
-            variant="outline"
-            className="h-auto min-h-9 whitespace-normal"
+            className="rounded-sm text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
             onClick={onSignOut}
           >
             {t("consent.sign_out")}
-          </Button>
+          </button>
           <Button
             type="button"
-            className="h-auto min-h-9 whitespace-normal"
+            className="ml-auto h-auto min-h-9 whitespace-normal"
             disabled={!termsChecked || isSubmitting}
             onClick={() => onAccept(askUpdates ? updatesChecked : null)}
           >
