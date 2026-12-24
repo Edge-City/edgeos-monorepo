@@ -136,6 +136,7 @@ def test_report_is_read_only_and_unknown_is_not_zero(
     assert result.status_code == 200
     assert result.json() == {
         **original,
+        "brief": None,
         "overall": {
             "score": None,
             "scored_count": 0 if score is None else 1,
@@ -275,6 +276,7 @@ def test_override_requires_exact_flow_reviewer(
     db.commit()
     assert client.get(url, headers=headers).json() == {
         **report.report,
+        "brief": None,
         "overall": {
             "score": None,
             "scored_count": 1,
@@ -358,3 +360,42 @@ def test_oversized_report_text_is_not_served(
     response = client.get(_url(enabled), headers=_headers(admin_token_tenant_a))
     assert response.status_code == 500
     assert value not in response.text
+
+
+def _brief(**parts):
+    empty = {"who": None, "plans": None, "done": None, "missing": None}
+    return {**empty, **parts}
+
+
+def test_brief_is_served_with_its_citations(
+    client, db, enabled, report, admin_token_tenant_a
+):
+    brief = _brief(
+        who={"text": "Sam runs a clinic.", "evidence_ids": ["F1"]},
+        missing={"text": "No teaching history found.", "evidence_ids": []},
+    )
+    report.report = {**report.report, "brief": brief}
+    db.commit()
+    response = client.get(_url(enabled), headers=_headers(admin_token_tenant_a))
+    assert response.status_code == 200
+    assert response.json()["brief"] == brief
+
+
+@pytest.mark.parametrize(
+    "brief",
+    [
+        _brief(who={"text": "Sam.", "evidence_ids": ["nope"]}),
+        _brief(missing={"text": "Unknown.", "evidence_ids": ["nope"]}),
+        _brief(plans={"text": "Plans.", "evidence_ids": []}),
+        _brief(done={"text": "x" * 2049, "evidence_ids": ["F1"]}),
+        _brief(who={"text": "", "evidence_ids": ["F1"]}),
+    ],
+)
+def test_invalid_brief_is_not_served(
+    client, db, enabled, report, admin_token_tenant_a, brief
+):
+    report.report = {**report.report, "brief": brief}
+    db.commit()
+    response = client.get(_url(enabled), headers=_headers(admin_token_tenant_a))
+    assert response.status_code == 500
+    assert "clinic" not in response.text.lower()

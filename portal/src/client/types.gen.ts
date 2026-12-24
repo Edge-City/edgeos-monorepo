@@ -630,6 +630,16 @@ export type ApiKeyPublic = {
 };
 
 /**
+ * Reviewer brief. A null part means the producer had nothing to say.
+ */
+export type ApplicantBrief = {
+    who?: (BriefText | null);
+    plans?: (BriefText | null);
+    done?: (BriefText | null);
+    missing?: (BriefText | null);
+};
+
+/**
  * Response when human is the main applicant.
  */
 export type ApplicantParticipation = {
@@ -733,6 +743,7 @@ export type ApplicationEvidencePublic = {
     generated_at: string;
     evidence_model: string;
     scoring_model: string;
+    brief?: (ApplicantBrief | null);
     /**
      * Mean of scored questions, with coverage even below the threshold.
      */
@@ -2049,6 +2060,14 @@ export type BookingUnitOption = {
     id: string;
     label: string;
     is_active?: boolean;
+};
+
+/**
+ * One plain-language sentence group of the reviewer brief.
+ */
+export type BriefText = {
+    text: string;
+    evidence_ids: Array<(string)>;
 };
 
 /**

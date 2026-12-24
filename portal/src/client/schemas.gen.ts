@@ -3184,6 +3184,54 @@ export const ApiKeyPublicSchema = {
     description: 'Safe representation of an API key — never includes the raw secret.'
 } as const;
 
+export const ApplicantBriefSchema = {
+    properties: {
+        who: {
+            anyOf: [
+                {
+                    '$ref': '#/components/schemas/BriefText'
+                },
+                {
+                    type: 'null'
+                }
+            ]
+        },
+        plans: {
+            anyOf: [
+                {
+                    '$ref': '#/components/schemas/BriefText'
+                },
+                {
+                    type: 'null'
+                }
+            ]
+        },
+        done: {
+            anyOf: [
+                {
+                    '$ref': '#/components/schemas/BriefText'
+                },
+                {
+                    type: 'null'
+                }
+            ]
+        },
+        missing: {
+            anyOf: [
+                {
+                    '$ref': '#/components/schemas/BriefText'
+                },
+                {
+                    type: 'null'
+                }
+            ]
+        }
+    },
+    type: 'object',
+    title: 'ApplicantBrief',
+    description: 'Reviewer brief. A null part means the producer had nothing to say.'
+} as const;
+
 export const ApplicantParticipationSchema = {
     properties: {
         type: {
@@ -3739,6 +3787,16 @@ export const ApplicationEvidencePublicSchema = {
             maxLength: 128,
             minLength: 1,
             title: 'Scoring Model'
+        },
+        brief: {
+            anyOf: [
+                {
+                    '$ref': '#/components/schemas/ApplicantBrief'
+                },
+                {
+                    type: 'null'
+                }
+            ]
         },
         overall: {
             '$ref': '#/components/schemas/EvidenceOverall',
@@ -9725,6 +9783,31 @@ export const BookingUnitOptionSchema = {
     required: ['id', 'label'],
     title: 'BookingUnitOption',
     description: 'A unit the booking could be moved to, or the one it is in.'
+} as const;
+
+export const BriefTextSchema = {
+    properties: {
+        text: {
+            type: 'string',
+            maxLength: 2048,
+            minLength: 1,
+            title: 'Text'
+        },
+        evidence_ids: {
+            items: {
+                type: 'string',
+                maxLength: 64,
+                minLength: 1
+            },
+            type: 'array',
+            maxItems: 100,
+            title: 'Evidence Ids'
+        }
+    },
+    type: 'object',
+    required: ['text', 'evidence_ids'],
+    title: 'BriefText',
+    description: 'One plain-language sentence group of the reviewer brief.'
 } as const;
 
 export const BugReportCreateSchema = {

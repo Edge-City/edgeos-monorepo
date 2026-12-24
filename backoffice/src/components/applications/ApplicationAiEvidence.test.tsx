@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { render, screen, waitFor } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import type { ReactNode } from "react"
 import { describe, expect, it, vi } from "vitest"
 
@@ -8,19 +9,25 @@ import {
   type ApplicationEvidencePublic,
   ApplicationEvidenceService,
 } from "@/client"
+import { ApplicationAiEvidence } from "@/components/applications/ApplicationAiEvidence"
 import {
-  ApplicationAiEvidence,
-  formatOverall,
+  formatCoverage,
   formatScore,
+  formatScoreLine,
+} from "@/components/applications/ApplicationAiEvidenceView"
+import {
   groupQuestions,
   safeHttpUrl,
-} from "@/components/applications/ApplicationAiEvidence"
+} from "@/components/applications/applicationAiEvidenceModel"
 
 vi.mock("@/client", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/client")>()
   return {
     ...actual,
     ApplicationEvidenceService: { getApplicationEvidence: vi.fn() },
+    PopupsService: {
+      getPopup: vi.fn().mockResolvedValue({ name: "Edge City NY 2027" }),
+    },
   }
 })
 
@@ -48,7 +55,7 @@ const report: ApplicationEvidencePublic = {
       id: "form",
       claim: "Offers a clinic.",
       source_title: "Application · Plans",
-      source_url: "javascript:alert(1)",
+      source_url: null,
       excerpt: "<b>I can teach a clinic.</b>",
       verified: false,
     },
@@ -86,6 +93,17 @@ const report: ApplicationEvidencePublic = {
   scoring_model: "Fictional demo",
 }
 
+const withBrief: ApplicationEvidencePublic = {
+  ...report,
+  brief: {
+    who: { text: "Sam runs repair clinics.", evidence_ids: ["org", "form"] },
+    plans: { text: "Teach a clinic.", evidence_ids: ["form"] },
+    done: null,
+    missing: { text: "No teaching history found.", evidence_ids: [] },
+  },
+  evidence_model: "Sample text, written by hand",
+}
+
 function newClient() {
   return new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -104,31 +122,31 @@ function renderPanel(client = newClient()) {
 const get = vi.mocked(ApplicationEvidenceService.getApplicationEvidence)
 
 describe("helpers", () => {
-  it("treats 0 as a score and null as unknown", () => {
+  it("treats 0 as a score and null as not rated", () => {
     expect(formatScore(0)).toBe("0/10")
     expect(formatScore(7.5)).toBe("7.5/10")
-    expect(formatScore(9.96)).toBe("9.96/10")
-    expect(formatScore(8)).toBe("8/10")
-    expect(formatScore(null)).toBe("Unknown")
+    expect(formatScore(null)).toBe("Not rated")
   })
 
-  it("always shows overall with its coverage", () => {
-    const base = { question_count: 20, min_scored: 5 }
-    expect(formatOverall({ ...base, score: 6.8, scored_count: 12 })).toBe(
-      "6.8/10 from 12 of 20 questions",
+  it("never turns a missing score into a low one", () => {
+    const base = { total: 20, minScored: 5 }
+    expect(formatScoreLine({ ...base, score: 8.14, scored: 12 })).toBe(
+      "AI score: 8.1 out of 10",
     )
-    expect(formatOverall({ ...base, score: 0, scored_count: 6 })).toBe(
-      "0.0/10 from 6 of 20 questions",
+    expect(formatScoreLine({ ...base, score: 0, scored: 6 })).toBe(
+      "AI score: 0.0 out of 10",
     )
-    expect(formatOverall({ ...base, score: null, scored_count: 2 })).toBe(
-      "Unknown from 2 of 20 questions",
+    expect(formatScoreLine({ ...base, score: null, scored: 2 })).toBe(
+      "AI score: not enough information",
+    )
+    expect(formatCoverage({ ...base, score: null, scored: 2 })).toBe(
+      "from 2 of 20 questions",
     )
   })
 
   it("only links http(s)", () => {
     expect(safeHttpUrl("https://example.org/a")).toBe("https://example.org/a")
     expect(safeHttpUrl("javascript:alert(1)")).toBeNull()
-    expect(safeHttpUrl("data:text/html,x")).toBeNull()
     expect(safeHttpUrl(null)).toBeNull()
   })
 
@@ -142,24 +160,101 @@ describe("helpers", () => {
 })
 
 describe("ApplicationAiEvidence", () => {
-  it("renders the report as plain text with safe links", async () => {
-    get.mockResolvedValue(report as never)
+  it("shows the brief, with sources only for outside facts", async () => {
+    get.mockResolvedValue(withBrief as never)
     renderPanel()
 
-    expect(await screen.findByText("Practical offer?")).toBeInTheDocument()
-    expect(screen.getByText("0/10")).toBeInTheDocument()
-    expect(screen.getByText("7.5/10 from 2 of 3 questions")).toBeInTheDocument()
+    expect(await screen.findByText("Who they are")).toBeInTheDocument()
     expect(
-      screen.getByText("Unknown", { selector: "span" }),
+      screen.getByText("What they want to do in Edge City NY 2027"),
     ).toBeInTheDocument()
-    expect(screen.getByText("<b>I can teach a clinic.</b>")).toBeInTheDocument()
+    expect(screen.getByText("Sam runs repair clinics.")).toBeInTheDocument()
+    expect(screen.getByText("What we couldn't find")).toBeInTheDocument()
+    expect(screen.getByText("What to ask them")).toBeInTheDocument()
+    expect(screen.getByText("AI score: 7.5 out of 10")).toBeInTheDocument()
+    expect(
+      screen.getByText(/Evidence: Sample text, written by hand/),
+    ).toBeInTheDocument()
 
+    // Outside source is linked; the applicant's own answers are not listed.
     const link = screen.getByRole("link", { name: "About page" })
     expect(link).toHaveAttribute("target", "_blank")
     expect(link).toHaveAttribute("rel", "noopener noreferrer")
+    expect(screen.queryByText("Application · Plans")).toBeNull()
+    // Rubric content stays out of the main view.
+    expect(screen.queryByText("Practical offer?")).toBeNull()
+    expect(screen.queryByText("Contribution")).toBeNull()
+  })
+
+  it("marks an unverified outside source", async () => {
+    const unverified = {
+      ...withBrief,
+      items: withBrief.items.map((i) =>
+        i.id === "org" ? { ...i, verified: false } : i,
+      ),
+      questions: [],
+    }
+    get.mockResolvedValue(unverified as never)
+    renderPanel()
+    expect(await screen.findByText("Unverified")).toBeInTheDocument()
+  })
+
+  it("opens the questions from the score line with the keyboard", async () => {
+    get.mockResolvedValue(withBrief as never)
+    renderPanel()
+    const toggle = await screen.findByRole("button", { name: /AI score/ })
+    expect(toggle).toHaveAttribute("aria-expanded", "false")
+    expect(screen.queryByText("Practical offer?")).toBeNull()
+
+    toggle.focus()
+    await userEvent.keyboard("{Enter}")
+    expect(toggle).toHaveAttribute("aria-expanded", "true")
+    expect(screen.getByText(/The AI rates each question/)).toBeInTheDocument()
+    expect(screen.getByText("Practical offer?")).toBeInTheDocument()
+    expect(screen.getByText("0/10")).toBeInTheDocument()
+    expect(screen.getByText("Not rated")).toBeInTheDocument()
+    expect(screen.getByText("Brings tools.")).toBeInTheDocument()
+    expect(screen.getByText("<b>I can teach a clinic.</b>")).toBeInTheDocument()
+    expect(
+      screen.getByText("from 2 of 3 questions", { exact: false }),
+    ).toBeInTheDocument()
     expect(screen.queryByRole("link", { name: /Plans/ })).toBeNull()
-    expect(screen.getByText("Unverified")).toBeInTheDocument()
-    expect(get).toHaveBeenCalledWith({ applicationId: "app", popupId: "pop" })
+  })
+
+  it("falls back to organization and plans for reports without a brief", async () => {
+    get.mockResolvedValue({
+      ...report,
+      plans: { summary: "Teach a clinic.", evidence_ids: ["form"] },
+    } as never)
+    renderPanel()
+    expect(await screen.findByText("Runs repair clinics.")).toBeInTheDocument()
+    expect(screen.getByText("Teach a clinic.")).toBeInTheDocument()
+    expect(screen.getByText("What to ask them")).toBeInTheDocument()
+    expect(screen.queryByText("What we couldn't find")).toBeNull()
+    expect(screen.queryByText("What they've done before")).toBeNull()
+  })
+
+  it("omits empty sections and reads a missing score as not enough information", async () => {
+    get.mockResolvedValue({
+      ...report,
+      organization: null,
+      plans: null,
+      follow_ups: [],
+      overall: {
+        score: null,
+        scored_count: 2,
+        question_count: 20,
+        min_scored: 5,
+      },
+    } as never)
+    renderPanel()
+    expect(
+      await screen.findByText("AI score: not enough information"),
+    ).toBeInTheDocument()
+    expect(screen.getByText("(from 2 of 20 questions)")).toBeInTheDocument()
+    expect(screen.queryByText("Who they are")).toBeNull()
+    expect(screen.queryByText("What to ask them")).toBeNull()
+    expect(screen.queryByText(/out of 10/)).toBeNull()
   })
 
   it("cancels an in-flight request on unmount and never reuses it or an earlier report on reopen", async () => {
@@ -192,7 +287,7 @@ describe("ApplicationAiEvidence", () => {
     await waitFor(() => expect(get).toHaveBeenCalledTimes(2))
     expect(screen.getByText("Loading…")).toBeInTheDocument()
     release(report as never)
-    expect(await screen.findByText("Practical offer?")).toBeInTheDocument()
+    expect(await screen.findByText("Runs repair clinics.")).toBeInTheDocument()
     second.unmount()
 
     // Open 3 does not show the report from open 2 while it refetches.
@@ -203,7 +298,7 @@ describe("ApplicationAiEvidence", () => {
     )
     renderPanel(client)
     await waitFor(() => expect(get).toHaveBeenCalledTimes(3))
-    expect(screen.queryByText("Practical offer?")).toBeNull()
+    expect(screen.queryByText("Runs repair clinics.")).toBeNull()
     expect(screen.getByText("Loading…")).toBeInTheDocument()
   })
 

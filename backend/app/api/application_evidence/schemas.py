@@ -30,6 +30,22 @@ class EvidenceSummary(BaseModel):
     evidence_ids: list[EvidenceId] = Field(min_length=1, max_length=100)
 
 
+class BriefText(BaseModel):
+    """One plain-language sentence group of the reviewer brief."""
+
+    text: str = Field(min_length=1, max_length=2048)
+    evidence_ids: list[EvidenceId] = Field(max_length=100)
+
+
+class ApplicantBrief(BaseModel):
+    """Reviewer brief. A null part means the producer had nothing to say."""
+
+    who: BriefText | None = None
+    plans: BriefText | None = None
+    done: BriefText | None = None
+    missing: BriefText | None = None
+
+
 class EvidenceQuestion(BaseModel):
     key: EvidenceId
     group: EvidenceLabel
@@ -58,6 +74,7 @@ class ApplicationEvidenceReport(BaseModel):
     generated_at: AwareDatetime
     evidence_model: EvidenceLabel
     scoring_model: EvidenceLabel
+    brief: ApplicantBrief | None = None
 
     @model_validator(mode="after")
     def validate_citations(self) -> Self:
@@ -67,6 +84,15 @@ class ApplicationEvidenceReport(BaseModel):
         for summary in (self.organization, self.plans):
             if summary and not all(ref in sources for ref in summary.evidence_ids):
                 raise ValueError("Unknown summary citation")
+        if self.brief:
+            for name in ("who", "plans", "done", "missing"):
+                part = getattr(self.brief, name)
+                if not part:
+                    continue
+                if not all(ref in sources for ref in part.evidence_ids):
+                    raise ValueError("Unknown brief citation")
+                if name != "missing" and not part.evidence_ids:
+                    raise ValueError("Brief statements need evidence")
         if len({q.key for q in self.questions}) != len(self.questions):
             raise ValueError("Question keys must be unique")
         for question in self.questions:
