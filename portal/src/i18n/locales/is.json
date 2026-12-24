@@ -56,6 +56,10 @@
     "withdrawn": "Halda áfram með umsókn",
     "buy_tickets": "Kaupa miða"
   },
+  "sso": {
+    "opening": "Opna forritið…",
+    "opening_named": "Opna {{name}}…"
+  },
   "portal": {
     "complete_profile_title": "Ljúktu við prófílinn þinn",
     "complete_profile_reminder": "Skráðu fornafn og eftirnafn til að fylla út grunnupplýsingar.",

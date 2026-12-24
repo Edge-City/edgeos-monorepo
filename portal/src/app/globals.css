@@ -507,6 +507,30 @@
   }
 }
 
+/* App-launch loader: the wave contour lines drift sideways behind the text.
+   The tile repeats every 160px and its curves meet with matching tangents,
+   so the loop has no seam. Waves take the theme's primary color, so themes
+   without a wave texture still get a tinted, on-brand panel. */
+.app-launch-waves {
+  background-color: var(--primary);
+  opacity: 0.22;
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='72' viewBox='0 0 160 72'%3E%3Cg fill='none' stroke='black' stroke-width='1.5'%3E%3Cpath d='M0 20 C26 2 54 2 80 20 S134 38 160 20'/%3E%3Cpath d='M0 52 C26 70 54 70 80 52 S134 34 160 52'/%3E%3C/g%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='72' viewBox='0 0 160 72'%3E%3Cg fill='none' stroke='black' stroke-width='1.5'%3E%3Cpath d='M0 20 C26 2 54 2 80 20 S134 38 160 20'/%3E%3Cpath d='M0 52 C26 70 54 70 80 52 S134 34 160 52'/%3E%3C/g%3E%3C/svg%3E");
+  -webkit-mask-size: 160px 72px;
+  mask-size: 160px 72px;
+  animation: app-launch-drift 9s linear infinite;
+}
+@keyframes app-launch-drift {
+  to {
+    -webkit-mask-position: 160px 0;
+    mask-position: 160px 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-launch-waves {
+    animation: none;
+  }
+}
 @layer base {
   * {
     @apply border-border outline-ring/50;

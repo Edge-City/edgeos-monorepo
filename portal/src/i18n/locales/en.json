@@ -70,6 +70,10 @@
     "withdrawn": "Resume Application",
     "buy_tickets": "Buy Tickets"
   },
+  "sso": {
+    "opening": "Opening app…",
+    "opening_named": "Opening {{name}}…"
+  },
   "portal": {
     "complete_profile_title": "Complete your profile",
     "complete_profile_reminder": "Add your first and last name to fill in the basics.",

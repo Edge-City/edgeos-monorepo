@@ -4,6 +4,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 let pathname = "/portal/summit/shop/attendee"
 let hasNoPopups = false
+const HOUSING_ID = "01234567-89ab-4def-8000-0123456789ab"
+let appLinks: unknown[] = []
 
 vi.mock("next/navigation", () => ({
   usePathname: () => pathname,
@@ -38,7 +40,12 @@ vi.mock("@/components/MobilePopupSwitcher", () => ({
 
 vi.mock("@/providers/cityProvider", () => ({
   useCityProvider: () => ({
-    getCity: () => ({ id: "popup-1", name: "Summit", slug: "summit" }),
+    getCity: () => ({
+      id: "popup-1",
+      name: "Summit",
+      slug: "summit",
+      sidebar_config: { app_links: appLinks },
+    }),
   }),
 }))
 
@@ -58,6 +65,29 @@ describe("HeaderBar breadcrumbs", () => {
   beforeEach(() => {
     pathname = "/portal/summit/shop/attendee"
     hasNoPopups = false
+    appLinks = []
+  })
+
+  it("names the app on its hand-off page, never its id", () => {
+    pathname = `/portal/summit/apps/${HOUSING_ID}/launch`
+    appLinks = [
+      { app_id: HOUSING_ID, label: "Housing", url: "https://housing.example/" },
+    ]
+    const { container } = render(<HeaderBar />)
+
+    expect(container.querySelector('[aria-current="page"]')?.textContent).toBe(
+      "Housing",
+    )
+    expect(container.textContent).not.toContain(HOUSING_ID)
+    expect(container.textContent).not.toContain("Launch")
+  })
+
+  it("leaves the crumb out when the app's name is unknown", () => {
+    pathname = `/portal/summit/apps/${HOUSING_ID}/authorize`
+    const { container } = render(<HeaderBar />)
+
+    expect(container.textContent).not.toContain(HOUSING_ID)
+    expect(container.querySelector('[aria-current="page"]')).toBeNull()
   })
 
   it("renders Commerce without a link when its aggregate route is absent", () => {

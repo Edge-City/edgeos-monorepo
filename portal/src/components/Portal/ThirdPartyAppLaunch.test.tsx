@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   launch: vi.fn(),
   recovery: vi.fn(),
   issue: vi.fn(),
+  appLinks: [] as unknown[],
   query:
     "state=abcdefghijklmnop&code_challenge=abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG&code_challenge_method=S256",
 }))
@@ -31,9 +32,15 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/providers/tenantProvider", () => ({
   useTenant: () => ({ tenantId: "test-tenant" }),
 }))
+vi.mock("@/providers/cityProvider", () => ({
+  useCityProvider: () => ({
+    getCity: () => ({ sidebar_config: { app_links: mocks.appLinks } }),
+  }),
+}))
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
-    t: (_: string, options: { defaultValue: string }) => options.defaultValue,
+    t: (_: string, options: { defaultValue: string; name?: string }) =>
+      options.defaultValue.replace("{{name}}", options.name ?? ""),
   }),
 }))
 vi.mock("next/link", () => ({
@@ -59,6 +66,36 @@ beforeEach(() => {
 afterEach(cleanup)
 
 describe("third-party app launch", () => {
+  it("says which app is opening when its name is known", () => {
+    mocks.launch.mockReturnValue(new Promise(() => {}))
+    mocks.appLinks = [
+      {
+        app_id: "test-app".padEnd(36, "0"),
+        label: "Housing",
+        url: "https://housing.example/",
+      },
+    ]
+    const { unmount } = render(<ThirdPartyAppLaunch />)
+    expect(screen.getByRole("status").textContent).toBe("Opening app…")
+    unmount()
+    mocks.appLinks = [
+      {
+        app_id: "01234567-89ab-4def-8000-0123456789ab",
+        label: "Housing",
+        url: "https://housing.example/",
+      },
+    ]
+    const query = mocks.query
+    mocks.query = `sidebar=1&${query}`
+    try {
+      render(<ThirdPartyAppLaunch />)
+      expect(screen.getByRole("status").textContent).toBe("Opening Housing…")
+    } finally {
+      mocks.query = query
+      mocks.appLinks = []
+    }
+  })
+
   it("only loads launch metadata and shows a recoverable error", async () => {
     render(<ThirdPartyAppLaunch />)
     await screen.findByRole("heading", { name: "Could not open the app" })
@@ -116,7 +153,13 @@ describe("third-party app launch", () => {
   it("omits the email link when the registration lookup returns 404", async () => {
     const error = new ApiError(
       { method: "GET", url: "/sign-in" },
-      { url: "/sign-in", ok: false, status: 404, statusText: "Not Found", body: null },
+      {
+        url: "/sign-in",
+        ok: false,
+        status: 404,
+        statusText: "Not Found",
+        body: null,
+      },
       "Not Found",
     )
     mocks.recovery.mockImplementationOnce(() =>
@@ -124,13 +167,17 @@ describe("third-party app launch", () => {
     )
     render(<ThirdPartyAppLaunch />)
     await screen.findByText("Email sign-in is unavailable for this app.")
-    expect(screen.queryByRole("link", { name: "Sign in with email" })).toBeNull()
+    expect(
+      screen.queryByRole("link", { name: "Sign in with email" }),
+    ).toBeNull()
     expect(screen.getByRole("link", { name: "Back to home" })).toBeTruthy()
   })
 
   it("keeps email recovery on temporary network failure", async () => {
     mocks.recovery.mockImplementationOnce(() =>
-      Object.assign(Promise.reject(new TypeError("Offline")), { cancel: vi.fn() }),
+      Object.assign(Promise.reject(new TypeError("Offline")), {
+        cancel: vi.fn(),
+      }),
     )
     render(<ThirdPartyAppLaunch />)
     const link = await screen.findByRole("link", { name: "Sign in with email" })

@@ -70,6 +70,10 @@
     "withdrawn": "Retomar aplicación",
     "buy_tickets": "Comprar tickets"
   },
+  "sso": {
+    "opening": "Abriendo la app…",
+    "opening_named": "Abriendo {{name}}…"
+  },
   "portal": {
     "complete_profile_title": "Completá tu perfil",
     "complete_profile_reminder": "Agregá tu nombre y apellido para completar los datos básicos.",

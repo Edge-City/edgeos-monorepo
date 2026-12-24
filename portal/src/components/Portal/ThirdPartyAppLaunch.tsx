@@ -6,8 +6,10 @@ import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { ApiError, OpenAPI, ThirdPartySsoService } from "@/client"
 import { Button } from "@/components/ui/button"
-import { Loader } from "@/components/ui/Loader"
+import { sidebarApps } from "@/lib/sidebar-apps"
+import { useCityProvider } from "@/providers/cityProvider"
 import { useTenant } from "@/providers/tenantProvider"
+import { AppLaunchLoader } from "./AppLaunchLoader"
 import "@/lib/api-client"
 
 function AppSignIn({ appId }: { appId: string }) {
@@ -58,6 +60,10 @@ export function ThirdPartyAppLaunch({
   const query = search.toString()
   const sidebar = search.get("sidebar") === "1"
   const { t } = useTranslation()
+  const { getCity } = useCityProvider()
+  const appName = sidebarApps(getCity()?.sidebar_config).find(
+    (app) => app.app_id === appId,
+  )?.label
   const [error, setError] = useState(false)
   const action = useRef<{ key: string; promise: Promise<string> } | null>(null)
 
@@ -134,12 +140,16 @@ export function ThirdPartyAppLaunch({
           </Button>
         </>
       ) : (
-        <>
-          <Loader />
-          <output className="text-sm text-muted-foreground">
-            {t("sso.opening", { defaultValue: "Opening app…" })}
+        <AppLaunchLoader>
+          <output className="text-sm font-medium">
+            {appName
+              ? t("sso.opening_named", {
+                  name: appName,
+                  defaultValue: "Opening {{name}}…",
+                })
+              : t("sso.opening", { defaultValue: "Opening app…" })}
           </output>
-        </>
+        </AppLaunchLoader>
       )}
     </div>
   )
