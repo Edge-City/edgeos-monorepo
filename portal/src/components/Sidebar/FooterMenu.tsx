@@ -142,7 +142,7 @@ const FooterMenu = () => {
         <DialogContent
           hasCloseButton={false}
           aria-describedby={undefined}
-          className="max-w-sm"
+          className="w-[calc(100%-2rem)] max-w-sm rounded-lg"
         >
           <DialogHeader>
             <DialogTitle>{t("profile.sign_out_title")}</DialogTitle>
