@@ -93,7 +93,13 @@ function ReviewQueuePage() {
   })
   const canSwitch = popups.data?.results.some((p) => p.id === otherPopup)
   useEffect(() => {
-    if (enabled && otherPopup && canSwitch && !linked.isError && !popups.isError) {
+    if (
+      enabled &&
+      otherPopup &&
+      canSwitch &&
+      !linked.isError &&
+      !popups.isError
+    ) {
       setSelectedPopupId(otherPopup)
     }
   }, [
@@ -112,7 +118,8 @@ function ReviewQueuePage() {
       ApplicationReviewsService.getReviewSummary({
         applicationId: linkedId ?? "",
       }),
-    enabled: enabled && outside && !otherPopup && current?.status === "in review",
+    enabled:
+      enabled && outside && !otherPopup && current?.status === "in review",
   })
 
   // Replace, not push: the queue advances on every vote or skip, and each of

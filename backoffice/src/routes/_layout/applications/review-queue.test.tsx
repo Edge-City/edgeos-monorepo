@@ -106,7 +106,9 @@ vi.mock("@/components/applications/ApplicationRelatedRecords", () => ({
 vi.mock("@/components/ApplicationDetail", async (importOriginal) => {
   const { ApplicationDetail } = await importOriginal<typeof DetailModule>()
   return {
-    ApplicationDetail: (props: React.ComponentProps<typeof ApplicationDetail>) => {
+    ApplicationDetail: (
+      props: React.ComponentProps<typeof ApplicationDetail>,
+    ) => {
       h.detail = { ...props }
       return h.realDetail ? (
         <ApplicationDetail {...props} />
