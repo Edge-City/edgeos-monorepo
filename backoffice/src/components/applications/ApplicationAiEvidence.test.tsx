@@ -150,12 +150,10 @@ describe("helpers", () => {
     expect(safeHttpUrl(null)).toBeNull()
   })
 
-  it("groups only consecutive runs, keeping supplied order", () => {
-    expect(groupQuestions(report.questions).map((g) => g.group)).toEqual([
-      "Contribution",
-      "Learning",
-      "Contribution",
-    ])
+  it("groups by name in order of first appearance, keeping question order", () => {
+    const groups = groupQuestions(report.questions)
+    expect(groups.map((g) => g.group)).toEqual(["Contribution", "Learning"])
+    expect(groups[0].questions.map((q) => q.key)).toEqual(["a", "c"])
   })
 })
 
@@ -166,7 +164,7 @@ describe("ApplicationAiEvidence", () => {
 
     expect(await screen.findByText("Who they are")).toBeInTheDocument()
     expect(
-      screen.getByText("What they want to do in Edge City NY 2027"),
+      screen.getByText("What they want to do at Edge City NY 2027"),
     ).toBeInTheDocument()
     expect(screen.getByText("Sam runs repair clinics.")).toBeInTheDocument()
     expect(screen.getByText("What we couldn't find")).toBeInTheDocument()
@@ -211,6 +209,7 @@ describe("ApplicationAiEvidence", () => {
     expect(toggle).toHaveAttribute("aria-expanded", "true")
     expect(screen.getByText(/The AI rates each question/)).toBeInTheDocument()
     expect(screen.getByText("Practical offer?")).toBeInTheDocument()
+    expect(screen.getAllByText("Contribution")).toHaveLength(1)
     expect(screen.getByText("0/10")).toBeInTheDocument()
     expect(screen.getByText("Not rated")).toBeInTheDocument()
     expect(screen.getByText("Brings tools.")).toBeInTheDocument()

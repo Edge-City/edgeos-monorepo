@@ -31,7 +31,7 @@ function sectionTitle(key: BriefSection["key"], gathering: string | null) {
     case "who":
       return "Who they are"
     case "plans":
-      return `What they want to do ${gathering ? `in ${gathering}` : "at the gathering"}`
+      return `What they want to do at ${gathering ?? "the gathering"}`
     case "done":
       return "What they've done before"
     case "missing":

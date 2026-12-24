@@ -64,17 +64,17 @@ export function safeHttpUrl(value: string | null): string | null {
   }
 }
 
-/** Consecutive questions with the same group share a header; order is as supplied. */
+/** One heading per group name, in order of first appearance; question order is kept within a group. */
 export function groupQuestions<T extends { group: string }>(
   questions: T[],
 ): { group: string; questions: T[] }[] {
-  const groups: { group: string; questions: T[] }[] = []
+  const groups = new Map<string, T[]>()
   for (const question of questions) {
-    const last = groups[groups.length - 1]
-    if (last && last.group === question.group) last.questions.push(question)
-    else groups.push({ group: question.group, questions: [question] })
+    const list = groups.get(question.group)
+    if (list) list.push(question)
+    else groups.set(question.group, [question])
   }
-  return groups
+  return [...groups].map(([group, questions]) => ({ group, questions }))
 }
 
 export function formatGeneratedAt(value: string): string {

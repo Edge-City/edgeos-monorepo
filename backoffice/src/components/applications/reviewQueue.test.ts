@@ -24,7 +24,12 @@ describe("validateReviewQueueSearch", () => {
   it("leaves the plain queue unlinked", () => {
     expect(validateReviewQueueSearch({})).toEqual({})
   })
-  it.each(["", "not-a-uuid", 42, ["x"]])("flags invalid %j", (application_id) => {
+  it.each([
+    "",
+    "not-a-uuid",
+    42,
+    ["x"],
+  ])("flags invalid %j", (application_id) => {
     expect(validateReviewQueueSearch({ application_id })).toEqual({
       application_id: "",
     })
