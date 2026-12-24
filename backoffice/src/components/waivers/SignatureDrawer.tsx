@@ -261,29 +261,38 @@ function SignatureDetail({
           </div>
 
           <div className="flex flex-wrap gap-2">
-            <Button
-              variant="outline"
-              disabled={pdfLoading !== null || !data.pdf_ready}
-              onClick={() => loadPdf("view")}
-            >
-              <Eye className="mr-2 h-4 w-4" />
-              {pdfLoading === "view" ? "Loading..." : "View PDF"}
-            </Button>
-            <Button
-              variant="outline"
-              disabled={pdfLoading !== null || !data.pdf_ready}
-              onClick={() => loadPdf("download")}
-            >
-              <Download className="mr-2 h-4 w-4" />
-              {pdfLoading === "download" ? "Loading..." : "Download PDF"}
-            </Button>
+            {data.evidence_state === "unverifiable" ? (
+              <p className="text-sm">
+                No PDF is available because the signature record couldn’t be
+                verified. Staff review is required.
+              </p>
+            ) : (
+              <>
+                <Button
+                  variant="outline"
+                  disabled={pdfLoading !== null || !data.pdf_ready}
+                  onClick={() => loadPdf("view")}
+                >
+                  <Eye className="mr-2 h-4 w-4" />
+                  {pdfLoading === "view" ? "Loading..." : "View PDF"}
+                </Button>
+                <Button
+                  variant="outline"
+                  disabled={pdfLoading !== null || !data.pdf_ready}
+                  onClick={() => loadPdf("download")}
+                >
+                  <Download className="mr-2 h-4 w-4" />
+                  {pdfLoading === "download" ? "Loading..." : "Download PDF"}
+                </Button>
+              </>
+            )}
             {canVoid && !data.voided_at && (
               <Button variant="destructive" onClick={() => setVoidOpen(true)}>
                 Void
               </Button>
             )}
           </div>
-          {!data.pdf_ready && (
+          {data.evidence_state !== "unverifiable" && !data.pdf_ready && (
             <p className="text-xs text-muted-foreground">
               The PDF is still being prepared.
             </p>
