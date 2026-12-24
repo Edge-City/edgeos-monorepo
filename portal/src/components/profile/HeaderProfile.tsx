@@ -87,6 +87,7 @@ const HeaderProfile = () => {
             onClick={() => logout()}
           >
             <LogOut className="h-4 w-4" />
+            {t("profile.sign_out")}
           </Button>
         </div>
       </div>

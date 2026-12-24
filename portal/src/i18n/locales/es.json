@@ -859,6 +859,7 @@
   },
   "profile": {
     "my_profile": "Mi Perfil",
+    "sign_out": "Cerrar sesión",
     "header_subtitle": "Administrá tu experiencia e historial en {{tenant}}",
     "invoices": "Facturas",
     "edit_profile": "Editar perfil",

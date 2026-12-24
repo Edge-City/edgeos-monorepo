@@ -722,6 +722,7 @@
   },
   "profile": {
     "my_profile": "Prófíllinn minn",
+    "sign_out": "Skrá út",
     "header_subtitle": "Hafðu umsjón með upplifun þinni og sögu hjá {{tenant}}",
     "invoices": "Reikningar",
     "edit_profile": "Breyta prófíl",

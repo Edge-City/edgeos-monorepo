@@ -860,6 +860,7 @@
   },
   "profile": {
     "my_profile": "My Profile",
+    "sign_out": "Sign out",
     "header_subtitle": "Manage your {{tenant}}'s experience and history",
     "invoices": "Invoices",
     "edit_profile": "Edit Profile",
