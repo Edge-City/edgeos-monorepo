@@ -1,15 +1,18 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router"
 import { ArrowLeft, ArrowRight, Inbox } from "lucide-react"
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useRef } from "react"
 
-import { type ApplicationPublic, ApplicationReviewsService } from "@/client"
+import {
+  type ApplicationPublic,
+  ApplicationReviewsService,
+  ApplicationsService,
+} from "@/client"
 import { ApplicationDetail } from "@/components/ApplicationDetail"
 import {
   fetchAllPages,
   findQueueIndex,
   idAfterReview,
-  resolveQueueTarget,
   validateReviewQueueSearch,
 } from "@/components/applications/reviewQueue"
 import { EmptyState } from "@/components/Common/EmptyState"
@@ -17,6 +20,7 @@ import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useWorkspace } from "@/contexts/WorkspaceContext"
 import useAuth from "@/hooks/useAuth"
+import { popupListQueryOptions } from "@/lib/popupQueries"
 
 export const Route = createFileRoute("/_layout/applications/review-queue")({
   component: ReviewQueuePage,
@@ -29,22 +33,25 @@ export const Route = createFileRoute("/_layout/applications/review-queue")({
 const PAGE_SIZE = 1000
 
 function ReviewQueuePage() {
-  const { isContextReady, selectedPopupId } = useWorkspace()
-  const { isOperatorOrAbove } = useAuth()
+  const {
+    isContextReady,
+    selectedPopupId,
+    setSelectedPopupId,
+    effectiveTenantId,
+  } = useWorkspace()
+  const { isOperatorOrAbove, user } = useAuth()
   const { application_id: linkedId } = Route.useSearch()
   const navigate = useNavigate({ from: Route.fullPath })
   const queryClient = useQueryClient()
-  // Links already resolved, per gathering, so the notice shows once per link.
-  const handledLinks = useRef(new Set<string>())
-  const [missingLink, setMissingLink] = useState<string | null>(null)
+  const enabled = isContextReady && isOperatorOrAbove
 
   const {
     data: applications = [],
     isLoading,
     isFetching,
-    isSuccess,
+    isError,
   } = useQuery({
-    queryKey: ["pending-reviews", selectedPopupId],
+    queryKey: ["pending-reviews", selectedPopupId, user?.id],
     queryFn: async () =>
       await fetchAllPages(async (skip) => {
         const page = await ApplicationReviewsService.listPendingReviews({
@@ -57,13 +64,56 @@ function ReviewQueuePage() {
           total: page.paging?.total ?? page.results.length,
         }
       }, PAGE_SIZE),
-    enabled: isContextReady && isOperatorOrAbove,
+    enabled,
   })
 
   const total = applications.length
-  const linkedIndex = findQueueIndex(applications, linkedId)
-  const currentIndex = Math.max(0, linkedIndex)
-  const current = applications[currentIndex]
+  const currentIndex = findQueueIndex(applications, linkedId)
+  const outside = linkedId !== undefined && currentIndex < 0
+  const linked = useQuery({
+    queryKey: [
+      "applications",
+      "review-link",
+      effectiveTenantId,
+      user?.id,
+      linkedId,
+    ],
+    queryFn: () =>
+      ApplicationsService.getApplication({ applicationId: linkedId ?? "" }),
+    enabled: enabled && outside && !!linkedId && !isLoading,
+    retry: false,
+  })
+  const otherPopup =
+    outside && linked.data?.popup_id !== selectedPopupId
+      ? linked.data?.popup_id
+      : undefined
+  const popups = useQuery({
+    ...popupListQueryOptions(effectiveTenantId),
+    enabled: enabled && !!otherPopup,
+  })
+  const canSwitch = popups.data?.results.some((p) => p.id === otherPopup)
+  useEffect(() => {
+    if (enabled && otherPopup && canSwitch && !linked.isError && !popups.isError) {
+      setSelectedPopupId(otherPopup)
+    }
+  }, [
+    enabled,
+    otherPopup,
+    canSwitch,
+    linked.isError,
+    popups.isError,
+    setSelectedPopupId,
+  ])
+
+  const current = outside ? linked.data : applications[currentIndex]
+  const summary = useQuery({
+    queryKey: ["review-summary", linkedId],
+    queryFn: () =>
+      ApplicationReviewsService.getReviewSummary({
+        applicationId: linkedId ?? "",
+      }),
+    enabled: enabled && outside && !otherPopup && current?.status === "in review",
+  })
 
   // Replace, not push: the queue advances on every vote or skip, and each of
   // those would otherwise add a Back-button stop the reviewer never chose.
@@ -82,26 +132,11 @@ function ReviewQueuePage() {
     }
   }, [])
 
-  // Decide only from settled data for the selected gathering. A query that is
-  // disabled (user, role or gathering still unknown) reports no data, which is
-  // "not ready", never "empty"; a cached list that is refetching can hold
-  // applications that were just reviewed.
-  const queueReady =
-    isContextReady && isOperatorOrAbove && isSuccess && !isFetching
+  // Only the bare queue URL may select a default applicant.
   useEffect(() => {
-    if (!queueReady) return
-    const target = resolveQueueTarget(applications, linkedId)
-    if (target.kind === "empty") {
-      if (linkedId) showApplication(undefined)
-      return
+    if (enabled && !isFetching && !isError && linkedId === undefined && total) {
+      showApplication(applications[0].id)
     }
-    if (linkedId === target.id) return
-    const key = `${selectedPopupId}:${linkedId}`
-    if (target.linkMissing && !handledLinks.current.has(key)) {
-      handledLinks.current.add(key)
-      setMissingLink(key)
-    }
-    showApplication(target.id)
   })
 
   const refresh = () => {
@@ -116,9 +151,29 @@ function ReviewQueuePage() {
       list,
       list.findIndex((a) => a.id === reviewedId),
     )
-    setMissingLink(null)
-    if (next) handledLinks.current.add(`${selectedPopupId}:${next}`)
     showApplication(next)
+  }
+
+  const backToQueue = (
+    <Button variant="outline" onClick={() => showApplication(undefined)}>
+      Go to queue
+    </Button>
+  )
+  if (
+    linkedId === "" ||
+    (user && !isOperatorOrAbove && linkedId) ||
+    (outside &&
+      (linked.isError ||
+        (linked.data && linked.data.id !== linkedId) ||
+        (otherPopup && (popups.isError || (popups.isSuccess && !canSwitch)))))
+  ) {
+    return (
+      <div className="space-y-4">
+        <h1 className="text-2xl font-bold">Application unavailable</h1>
+        <p>We couldn’t find this application or you don’t have access.</p>
+        {backToQueue}
+      </div>
+    )
   }
 
   if (!isContextReady || !isOperatorOrAbove) {
@@ -134,21 +189,27 @@ function ReviewQueuePage() {
     )
   }
 
-  if (isLoading) {
+  if (isError && linkedId === undefined) {
+    return <p>Couldn’t load the review queue.</p>
+  }
+
+  if (
+    isLoading ||
+    otherPopup ||
+    (!current && (outside || total || isFetching))
+  ) {
     return (
       <div className="flex flex-col gap-6">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Review Queue</h1>
-          <p className="text-muted-foreground">
-            Loading pending applications...
-          </p>
+          <p className="text-muted-foreground">Loading applications...</p>
         </div>
         <Skeleton className="h-96 w-full" />
       </div>
     )
   }
 
-  if (total === 0) {
+  if (!current) {
     return (
       <div className="flex flex-col gap-6">
         <div className="flex items-center justify-between">
@@ -176,6 +237,45 @@ function ReviewQueuePage() {
             </Button>
           }
         />
+      </div>
+    )
+  }
+
+  const detail = (
+    <ApplicationDetail
+      key={current.id}
+      application={current}
+      onReviewSuccess={refresh}
+      onReviewComplete={advance}
+      headerExtra={
+        current.submitted_at ? (
+          <p className="text-xs text-muted-foreground">
+            Submitted {new Date(current.submitted_at).toLocaleDateString()}
+          </p>
+        ) : null
+      }
+    />
+  )
+
+  if (outside) {
+    const reviewed = summary.data?.reviews.some(
+      (r) => r.reviewer_id === user?.id,
+    )
+    const reason =
+      current.status !== "in review"
+        ? `Application status: ${current.status}.`
+        : reviewed
+          ? "You already reviewed this application."
+          : current.skipped_by_me
+            ? "You skipped this application."
+            : "This application isn’t in your queue."
+    return (
+      <div className="flex flex-col gap-6">
+        <div className="flex items-center justify-between">
+          <p className="text-muted-foreground">{reason}</p>
+          {backToQueue}
+        </div>
+        {detail}
       </div>
     )
   }
@@ -220,10 +320,7 @@ function ReviewQueuePage() {
         <Button
           variant="ghost"
           size="sm"
-          onClick={() => {
-            setMissingLink(null)
-            showApplication(applications[currentIndex + 1]?.id)
-          }}
+          onClick={() => showApplication(applications[currentIndex + 1]?.id)}
           disabled={currentIndex >= total - 1}
         >
           Next
@@ -231,24 +328,7 @@ function ReviewQueuePage() {
         </Button>
       </div>
 
-      {missingLink?.startsWith(`${selectedPopupId}:`) && (
-        <p className="text-sm text-muted-foreground">
-          That application isn't in your queue.
-        </p>
-      )}
-
-      <ApplicationDetail
-        application={current}
-        onReviewSuccess={refresh}
-        onReviewComplete={advance}
-        headerExtra={
-          current.submitted_at ? (
-            <p className="text-xs text-muted-foreground">
-              Submitted {new Date(current.submitted_at).toLocaleDateString()}
-            </p>
-          ) : null
-        }
-      />
+      {detail}
     </div>
   )
 }
