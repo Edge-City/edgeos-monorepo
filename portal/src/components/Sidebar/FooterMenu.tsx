@@ -1,7 +1,16 @@
-import { Github, Star, User } from "lucide-react"
+import { Github, LogOut, Star, User } from "lucide-react"
 import { useRouter } from "next/navigation"
 import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
+import { Button } from "@/components/ui/button"
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import useAuth from "@/hooks/useAuth"
 import {
   SidebarFooter,
   SidebarMenu,
@@ -63,7 +72,9 @@ const FooterMenu = () => {
   const { t } = useTranslation()
   const router = useRouter()
   const { setOpenMobile } = useSidebar()
+  const { logout } = useAuth()
   const [stars, setStars] = useState<number | null>(null)
+  const [confirmingSignOut, setConfirmingSignOut] = useState(false)
 
   useEffect(() => {
     const fetchStars = async () => {
@@ -95,9 +106,8 @@ const FooterMenu = () => {
             </SidebarMenuButton>
           </SidebarMenuItem>
         )}
-        <SidebarMenuItem>
+        <SidebarMenuItem className="my-4">
           <SidebarMenuButton
-            className="mb-4 mt-4"
             onClick={() => {
               setOpenMobile(false)
               router.push("/portal/profile")
@@ -108,8 +118,43 @@ const FooterMenu = () => {
               {t("profile.my_profile")}
             </span>
           </SidebarMenuButton>
+          {/* Shown on hover or keyboard focus, and always on touch screens,
+              where there is no hover. It sits beside My Profile; collapsed,
+              it becomes an icon in its own row below. Signing out asks first
+              so one stray tap can't do it. */}
+          <button
+            type="button"
+            data-edgeos-part="nav-sign-out"
+            className="absolute right-1 top-1/2 flex h-6 -translate-y-1/2 items-center justify-center gap-2 rounded-md border border-sidebar-border bg-sidebar px-2 text-xs font-medium text-sidebar-foreground opacity-0 outline-none ring-sidebar-ring hover:border-sidebar-foreground focus-visible:opacity-100 focus-visible:ring-2 group-focus-within/menu-item:opacity-100 group-hover/menu-item:opacity-100 [@media(hover:none)]:opacity-100 group-data-[collapsible=icon]:static group-data-[collapsible=icon]:mt-1 group-data-[collapsible=icon]:h-8 group-data-[collapsible=icon]:w-full group-data-[collapsible=icon]:translate-y-0 group-data-[collapsible=icon]:border-transparent"
+            onClick={() => setConfirmingSignOut(true)}
+          >
+            <LogOut
+              aria-hidden="true"
+              className="hidden size-4 group-data-[collapsible=icon]:block"
+            />
+            <span className="group-data-[collapsible=icon]:sr-only">
+              {t("profile.sign_out")}
+            </span>
+          </button>
         </SidebarMenuItem>
       </SidebarMenu>
+      <Dialog open={confirmingSignOut} onOpenChange={setConfirmingSignOut}>
+        <DialogContent
+          hasCloseButton={false}
+          aria-describedby={undefined}
+          className="max-w-sm"
+        >
+          <DialogHeader>
+            <DialogTitle>{t("profile.sign_out_title")}</DialogTitle>
+          </DialogHeader>
+          <DialogFooter className="gap-2 sm:space-x-0">
+            <Button variant="ghost" onClick={() => setConfirmingSignOut(false)}>
+              {t("common.cancel")}
+            </Button>
+            <Button onClick={() => logout()}>{t("profile.sign_out")}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </SidebarFooter>
   )
 }

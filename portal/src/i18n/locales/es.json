@@ -860,6 +860,7 @@
   "profile": {
     "my_profile": "Mi Perfil",
     "sign_out": "Cerrar sesión",
+    "sign_out_title": "¿Cerrar sesión en EdgeOS?",
     "header_subtitle": "Administrá tu experiencia e historial en {{tenant}}",
     "invoices": "Facturas",
     "edit_profile": "Editar perfil",

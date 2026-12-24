@@ -1,8 +1,11 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { useEffect } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 const push = vi.hoisted(() => vi.fn())
+const logout = vi.hoisted(() => vi.fn())
+
+vi.mock("@/hooks/useAuth", () => ({ default: () => ({ logout }) }))
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push }),
@@ -10,7 +13,12 @@ vi.mock("next/navigation", () => ({
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
-    t: (key: string) => ({ "profile.my_profile": "My profile" })[key] ?? key,
+    t: (key: string) =>
+      ({
+        "profile.my_profile": "My profile",
+        "profile.sign_out": "Sign out",
+        "common.cancel": "Cancel",
+      })[key] ?? key,
   }),
 }))
 
@@ -33,6 +41,7 @@ const MobileSheetProbe = () => {
 describe("FooterMenu", () => {
   beforeEach(() => {
     push.mockClear()
+    logout.mockClear()
     vi.stubGlobal(
       "fetch",
       vi.fn(() => new Promise(() => {})),
@@ -104,5 +113,25 @@ describe("FooterMenu", () => {
 
     expect(screen.getByTestId("open-mobile").textContent).toBe("false")
     expect(push).toHaveBeenCalledWith("/portal/profile")
+  })
+
+  it("signs out only after confirming, and keeps My profile opening the profile", () => {
+    renderFooter()
+
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }))
+    expect(logout).not.toHaveBeenCalled()
+    expect(push).not.toHaveBeenCalled()
+
+    const dialog = screen.getByRole("dialog")
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }))
+    expect(logout).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }))
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: "Sign out",
+      }),
+    )
+    expect(logout).toHaveBeenCalledTimes(1)
   })
 })

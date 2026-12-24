@@ -723,6 +723,7 @@
   "profile": {
     "my_profile": "Prófíllinn minn",
     "sign_out": "Skrá út",
+    "sign_out_title": "Skrá út úr EdgeOS?",
     "header_subtitle": "Hafðu umsjón með upplifun þinni og sögu hjá {{tenant}}",
     "invoices": "Reikningar",
     "edit_profile": "Breyta prófíl",
