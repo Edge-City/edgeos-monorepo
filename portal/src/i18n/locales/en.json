@@ -845,6 +845,7 @@
   "profile": {
     "my_profile": "My Profile",
     "sign_out": "Sign out",
+    "sign_out_title": "Sign out of EdgeOS?",
     "header_subtitle": "Your details and your history with {{tenant}}",
     "invoices": "Invoices",
     "edit_profile": "Edit Profile",

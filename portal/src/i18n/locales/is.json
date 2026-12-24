@@ -705,6 +705,7 @@
   "profile": {
     "my_profile": "Prófíllinn minn",
     "sign_out": "Skrá út",
+    "sign_out_title": "Skrá út úr EdgeOS?",
     "header_subtitle": "Upplýsingarnar þínar og saga þín hjá {{tenant}}",
     "invoices": "Reikningar",
     "edit_profile": "Breyta prófíl",
