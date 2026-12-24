@@ -7,6 +7,7 @@ import { LanguageSwitcher } from "@/components/common/LanguageSwitcher"
 import { MobilePopupSwitcher } from "@/components/MobilePopupSwitcher"
 import { Button } from "@/components/ui/button"
 import { useHasNoPortalPopups } from "@/hooks/useHasNoPortalPopups"
+import { sidebarApps } from "@/lib/sidebar-apps"
 import { cn } from "@/lib/utils"
 import { useCityProvider } from "@/providers/cityProvider"
 import { useResolvedTheme } from "@/providers/themeProvider"
@@ -40,12 +41,30 @@ const HeaderBar = () => {
   }
 
   const pathSegments = pathname.split("/").filter(Boolean).slice(2)
-  const pathsToDisplay = pathSegments.length > 0 ? pathSegments : ["home"]
 
-  const { nameMapping, isLoading } = useBreadcrumbNameMapping(
+  const { nameMapping: mappedNames, isLoading } = useBreadcrumbNameMapping(
     pathSegments,
     city?.id,
   )
+
+  // An app hand-off page (`apps/<id>/launch`) trails only the app's name,
+  // never its id: with no known name the crumb is left out.
+  const isAppHandoff =
+    pathSegments[0] === "apps" &&
+    pathSegments.length === 3 &&
+    (pathSegments[2] === "launch" || pathSegments[2] === "authorize")
+  const appId = isAppHandoff ? pathSegments[1] : undefined
+  const appName = sidebarApps(city?.sidebar_config).find(
+    (app) => app.app_id === appId,
+  )?.label
+  const nameMapping = appId && appName ? { [appId]: appName } : mappedNames
+  const pathsToDisplay = isAppHandoff
+    ? appName && appId
+      ? [appId]
+      : []
+    : pathSegments.length > 0
+      ? pathSegments
+      : ["home"]
 
   // Build cumulative href per segment so each breadcrumb links back to its
   // own level. Shop has no aggregate route, so it remains a label. Without a
@@ -114,7 +133,7 @@ const HeaderBar = () => {
                   className={
                     isCurrent ? "min-w-0" : "hidden shrink-0 md:inline-flex"
                   }
-                  isLoading={isLoading}
+                  isLoading={isLoading && !isAppHandoff}
                   nameMapping={nameMapping}
                 />
               </Fragment>

@@ -70,6 +70,10 @@
     "error_reauth": "[PLACEHOLDER – pending timour] Please sign in again to continue.",
     "error_generic": "[PLACEHOLDER – pending timour] Something went wrong saving your choice. Please try again."
   },
+  "sso": {
+    "opening": "Opna forritið…",
+    "opening_named": "Opna {{name}}…"
+  },
   "portal": {
     "complete_profile_title": "Ljúktu við prófílinn þinn",
     "complete_profile_reminder": "Skráðu fornafn og eftirnafn til að fylla út grunnupplýsingar.",

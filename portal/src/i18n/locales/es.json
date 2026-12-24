@@ -84,6 +84,10 @@
     "error_reauth": "[PLACEHOLDER – pending timour] Please sign in again to continue.",
     "error_generic": "[PLACEHOLDER – pending timour] Something went wrong saving your choice. Please try again."
   },
+  "sso": {
+    "opening": "Abriendo la app…",
+    "opening_named": "Abriendo {{name}}…"
+  },
   "portal": {
     "complete_profile_title": "Completá tu perfil",
     "complete_profile_reminder": "Agregá tu nombre y apellido para completar los datos básicos.",
