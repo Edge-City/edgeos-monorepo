@@ -126,6 +126,182 @@ def _assert_evidence_unverifiable(response):
     assert response.json()["detail"]["code"] == "evidence_unverifiable"
 
 
+EXPORT = (
+    b"First,Last,DOB Year,DOB Month,DOB Day,Waiver Date,Waiver ID,Status,"
+    b"I certify that I am 18 years of age or older,"
+    b"I certify that I am 18 years of age or older,"
+    b'"I hereby consent to being photographed and recorded by Edge Esmeralda during my '
+    b"participation. I understand that these images and recordings may be used for promotional "
+    b"and marketing purposes, and I waive any rights to compensation and ownership of these "
+    b'images and recordings."\n'
+    b"Import,Test,1992,2,29,2025/03/04 01:00:00,id_1-A,Pending Email Verification,Yes,,No\n"
+    b"Second,Test,1991,2,28,2025/03/04 01:00:00,id_2,Completed Online,,Yes,Yes\n"
+)
+
+
+def test_split_export_preview_interrupt_retry_and_approval(
+    client, db, tenant_a, archive_bucket, admin_token_tenant_a, monkeypatch
+):
+    popup = _popup(db, tenant_a)
+    attendee = _attendee(db, popup, name="Import Test", email="test@example.com")
+    db.commit()
+    url = f"{BASE}/{popup.id}/legacy"
+    admin = _auth(admin_token_tenant_a)
+    first = ("2025_03_04_Éva Ann_De_la_Cruz_id_1-A.pdf", _pdf("One"))
+    second = ("2025_03_04_Test_id_2.pdf", _pdf("Two"))
+
+    def send(*members, dry=False):
+        return client.post(
+            f"{url}/import",
+            headers=admin,
+            params={"dry_run": dry},
+            files={
+                "participant_csv": ("participants.csv", EXPORT),
+                "pdf_zip": ("originals.zip", _zip(*members)),
+            },
+        )
+
+    preview = send(first, second, ("other.pdf", b"not parsed"), dry=True).json()
+    assert preview["imported"] == preview["pdfs_linked"] == 2
+    assert preview["pending_verification"] == preview["pdfs_not_in_csv"] == 1
+    assert not preview["pdf_issues"] and not archive_bucket.uploads
+    assert not db.exec(
+        select(WaiverLegacyRecord).where(WaiverLegacyRecord.popup_id == popup.id)
+    ).all()
+    assert not db.exec(
+        select(WaiverAuditEvent).where(WaiverAuditEvent.popup_id == popup.id)
+    ).all()
+
+    upload = archive_bucket.upload_bytes
+
+    def interrupted(*args):
+        if archive_bucket.uploads:
+            raise OSError
+        upload(*args)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(archive_bucket, "upload_bytes", interrupted)
+        assert send(first, second).status_code == 503
+    assert len(archive_bucket.objects) == 1
+    assert _list(client, url, admin)["total"] == 0
+    assert send(first).json()["pdfs_missing"] == 1
+    pending = _list(client, url, admin, pending_only=True)
+    assert pending["total"] == 1
+    record = pending["results"][0]
+    participant = record["participant"]
+    assert participant["photo_consent"] is False
+    assert participant["source_status"] == "Pending Email Verification"
+    assert participant["unzoned_waiver_date"] == "2025/03/04 01:00:00"
+    assert participant["signed_at"] == "2025-03-04T01:00:00"
+    target = f"{url}/{record['id']}"
+    matched = client.post(
+        f"{target}/match", headers=admin, json=_match_body(record, attendee.id)
+    )
+    assert matched.is_success
+    approved = client.post(
+        f"{target}/coverage", headers=admin, json=_approval_body(matched.json())
+    )
+    assert approved.is_success
+    assert send(second, dry=True).json()["pdfs_linked"] == 1
+    assert _list(client, url, admin, has_pdf=False)["total"] == 1
+    result = send(second).json()
+    assert result["duplicates"] == 2 and not result["imported"]
+    assert result["pdfs_linked"] == 1 and result["pdfs_missing"] == 0
+    assert _list(client, url, admin, pending_only=True)["results"] == [approved.json()]
+    assert _list(client, url, admin, has_pdf=True)["total"] == 2
+
+
+@pytest.mark.usefixtures("archive_bucket")
+def test_unzoned_eighteenth_birthday_cannot_clear_without_guardian(
+    client, db, tenant_a, admin_token_tenant_a
+):
+    popup = _popup(db, tenant_a)
+    attendee = _attendee(db, popup, name="Import Test", email="test@example.com")
+    db.commit()
+    url = f"{BASE}/{popup.id}/legacy"
+    admin = _auth(admin_token_tenant_a)
+    result = _import(
+        client,
+        url,
+        admin,
+        EXPORT.replace(b"1992,2,29", b"2007,3,4"),
+        [("pdfs", ("id_1-A.pdf", _pdf()))],
+    )
+    assert result.json()["pdfs_linked"] == 1
+    record = _list(client, url, admin, pending_only=True)["results"][0]
+    target = f"{url}/{record['id']}"
+    match = client.post(
+        f"{target}/match", headers=admin, json=_match_body(record, attendee.id)
+    )
+    approval = client.post(
+        f"{target}/coverage", headers=admin, json=_approval_body(match.json())
+    )
+    assert approval.status_code == 409 and "18th birthday" in approval.text
+    assert _roster(client, popup, admin, status="legacy")["total"] == 0
+
+
+def test_export_dates_consent_and_duplicate_headers():
+    def parse(data):
+        return smartwaiver.read_csv(BytesIO(data))[0]
+
+    assert (
+        parse(EXPORT.replace(b"1992,2,29", b"1991,2,29")).issue
+        == "invalid_date_of_birth"
+    )
+    assert (
+        parse(EXPORT.replace(b"1992,2,29", b"1992,,29")).issue
+        == "invalid_date_of_birth"
+    )
+    both = EXPORT.replace(b"DOB Year", b"DOB,DOB Year").replace(
+        b"1992,", b"02/28/1992,1992,"
+    )
+    assert parse(both).issue == "invalid_date_of_birth"
+    assert parse(both.replace(b"02/28", b"02/29")).participant.date_of_birth.day == 29
+    assert parse(EXPORT.replace(b",No\n", b",Maybe\n")).issue == "invalid_photo_consent"
+    assert (
+        parse(
+            EXPORT.replace(b"Edge Esmeralda", b"Another group")
+        ).participant.photo_consent
+        is None
+    )
+    for duplicate in (b"First", smartwaiver.CERTIFICATION.encode()):
+        with pytest.raises(HTTPException, match="duplicate headers"):
+            parse(duplicate + b"," + EXPORT)
+    person = parse(EXPORT).participant
+    earliest, latest = smartwaiver.signing_bounds(
+        person.signed_at, person.unzoned_waiver_date
+    )
+    assert earliest == datetime(2025, 3, 3, 11, tzinfo=UTC)
+    assert latest == datetime(2025, 3, 4, 13, tzinfo=UTC)
+    assert (
+        parse(EXPORT.replace(b"1992,2,29", b"2025,3,4")).issue
+        == "invalid_date_of_birth"
+    )
+    now = datetime.now(UTC).strftime("%Y/%m/%d %H:%M:%S").encode()
+    assert (
+        parse(EXPORT.replace(b"2025/03/04 01:00:00", now)).issue == "invalid_signed_at"
+    )
+
+
+def test_exact_pdf_name_wins_and_ambiguous_suffix_never_links():
+    entries = [
+        (name, BytesIO(_pdf()))
+        for name in (
+            "id_1-A.pdf",
+            "2025_03_04_Jane_id_1-A.pdf",
+            "1-A.pdf",
+            "Jane_1-A.pdf",
+        )
+    ]
+    exact, *issues = smartwaiver.read_pdfs(entries, None, {"id_1-A", "1-A"})
+    assert exact[1] == "id_1-A"
+    assert [item.issue for item in issues] == [
+        "ambiguous_pdf",
+        "duplicate_pdf",
+        "duplicate_pdf",
+    ]
+
+
 def test_family_reimport_pdf_backfill_hash_and_audited_download(
     client,
     db,
@@ -159,6 +335,11 @@ def test_family_reimport_pdf_backfill_hash_and_audited_download(
             "duplicates": 2,
             "invalid": 0,
             "pdfs_linked": linked,
+            "total": 2,
+            "dry_run": False,
+            "pending_verification": 0,
+            "pdfs_missing": 0,
+            "pdfs_not_in_csv": 0,
             "rows": [
                 {"row": 2, "outcome": "duplicate", "issue": None},
                 {"row": 3, "outcome": "duplicate", "issue": None},
@@ -863,11 +1044,11 @@ def test_zip_directory_preflight_checks_bytes_and_actual_count(monkeypatch):
     with pytest.raises(HTTPException) as result:
         list(smartwaiver.read_pdfs([], BytesIO(mismatched), set()))
     assert result.value.status_code == 422
-    monkeypatch.setattr(smartwaiver, "FILE_LIMIT", 1)
+    monkeypatch.setattr(smartwaiver, "ZIP_ENTRY_LIMIT", 1)
     with pytest.raises(HTTPException) as result:
         list(smartwaiver.read_pdfs([], BytesIO(mismatched), set()))
     assert result.value.status_code == 413
-    monkeypatch.setattr(smartwaiver, "FILE_LIMIT", 2)
+    monkeypatch.setattr(smartwaiver, "ZIP_ENTRY_LIMIT", 2)
     monkeypatch.setattr(smartwaiver, "_CENTRAL_DIRECTORY_LIMIT", 80)
     with pytest.raises(HTTPException) as result:
         list(smartwaiver.read_pdfs([], BytesIO(archive), set()))
@@ -981,9 +1162,9 @@ def test_pdf_conflicts_unmatched_and_private_archive_unavailable(
         ],
     )
     assert merged.is_success, merged.text
+    assert merged.json()["pdfs_not_in_csv"] == 1
     assert merged.json()["pdf_issues"] == [
         {"file": 1, "issue": "pdf_conflict"},
-        {"file": 2, "issue": "no_participant_row"},
         {"file": 3, "issue": "invalid_filename"},
     ]
     assert list(archive_bucket.objects.values()) == [pdf]
@@ -1145,6 +1326,18 @@ def test_import_cli_requires_scoped_admin_and_reports_rows(
         "--popup-id",
         str(popup.id),
     ]
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [*base, "--actor-user-id", str(admin_user_tenant_a.id), "--dry-run", str(path)],
+    )
+    with pytest.raises(SystemExit) as preview:
+        import_smartwaiver.main()
+    assert preview.value.code == 2
+    assert json.loads(capsys.readouterr().out)["dry_run"]
+    assert not db.exec(
+        select(WaiverLegacyRecord).where(WaiverLegacyRecord.popup_id == popup.id)
+    ).all()
     for user, expected in ((admin_user_tenant_b, 1), (admin_user_tenant_a, 2)):
         monkeypatch.setattr(
             sys, "argv", [*base, "--actor-user-id", str(user.id), str(path)]

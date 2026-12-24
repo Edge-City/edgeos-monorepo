@@ -28,6 +28,7 @@ from app.api.waiver.models import WaiverLegacyRecord
 from app.api.waiver.schemas import NameText, Sha256, WaiverInput, WaiverVoid
 from app.api.waiver.smartwaiver import (
     PDF_LIMIT,
+    PENDING,
     ImportRow,
     LegacyParticipant,
     LegacyPDFIssue,
@@ -35,6 +36,8 @@ from app.api.waiver.smartwaiver import (
     normalized_name,
     read_csv,
     read_pdfs,
+    signing_bounds,
+    validate_signing,
 )
 from app.core.config import settings
 from app.services.storage import get_waiver_storage
@@ -46,6 +49,11 @@ _LEGACY_STATES = get_args(LegacyState)
 
 
 class LegacyImportReport(BaseModel):
+    dry_run: bool
+    total: int
+    pending_verification: int = 0
+    pdfs_missing: int = 0
+    pdfs_not_in_csv: int = 0
     imported: int
     duplicates: int
     invalid: int
@@ -131,7 +139,7 @@ class _ReviewInput:
 
 def _parse_participant(record: WaiverLegacyRecord) -> LegacyParticipant | None:
     data = record.source_data
-    if not isinstance(data, dict) or len(data) != len(LegacyParticipant.model_fields):
+    if not isinstance(data, dict):
         return None
     # Stored inputs must have the same shape as a serialized Smartwaiver row,
     # not a coercible timestamp, a missing field, or an earlier import format.
@@ -143,18 +151,19 @@ def _parse_participant(record: WaiverLegacyRecord) -> LegacyParticipant | None:
             return None
     try:
         participant = LegacyParticipant.model_validate(data)
-        age = crud.age_on(participant.date_of_birth, participant.signed_at.date())
+        validate_signing(
+            participant.date_of_birth,
+            participant.signed_at,
+            participant.unzoned_waiver_date,
+        )
         if (
-            participant.signed_at.tzinfo is None
-            or participant.signed_at > datetime.now(UTC)
-            or not 0 <= age <= 125
-            or not participant.first_name.strip()
+            not participant.first_name.strip()
             or not participant.last_name.strip()
             or participant.model_dump(mode="json") != data
             or participant.participant_key != record.participant_key
         ):
             return None
-    except ValidationError:
+    except ValueError:
         return None
     return participant
 
@@ -308,28 +317,32 @@ def import_smartwaiver(
     csv_file: BinaryIO,
     pdf_files: Sequence[tuple[str, BinaryIO]] = (),
     pdf_zip: BinaryIO | None = None,
+    *,
+    dry_run: bool = False,
 ) -> LegacyImportReport:
-    rows = read_csv(csv_file)
+    known_ids: set[str] = set()
+    rows = read_csv(csv_file, known_ids)
     source_ids = {row.source_id for row in rows if isinstance(row, ImportRow)}
     # Serialize imports only within this popup: family members share a PDF, and a
     # later batch must see any previously archived hash before accepting bytes.
-    db.execute(
-        text("SELECT pg_advisory_xact_lock(hashtextextended(:scope, 0))"),
-        {"scope": f"smartwaiver-import:{popup.tenant_id}:{popup.id}"},
+    query = (
+        _records(popup)
+        .where(col(WaiverLegacyRecord.source_waiver_id).in_(source_ids))
+        .order_by(WaiverLegacyRecord.id)
     )
-    existing = (
-        db.exec(
-            _records(popup)
-            .where(col(WaiverLegacyRecord.source_waiver_id).in_(source_ids))
-            .order_by(WaiverLegacyRecord.id)
-            .with_for_update()
-        ).all()
-        if source_ids
-        else []
-    )
+    if not dry_run:
+        db.execute(
+            text("SELECT pg_advisory_xact_lock(hashtextextended(:scope, 0))"),
+            {"scope": f"smartwaiver-import:{popup.tenant_id}:{popup.id}"},
+        )
+        query = query.with_for_update()
+    existing = db.exec(query).all() if source_ids else []
     by_source = defaultdict(list)
     by_participant = {}
     for record in existing:
+        if dry_run:
+            # Simulate attachments and seals only on detached objects.
+            db.expunge(record)
         by_source[record.source_waiver_id].append(record)
         by_participant[record.source_waiver_id, record.participant_key] = record
 
@@ -345,7 +358,14 @@ def import_smartwaiver(
             )
 
     report = LegacyImportReport(
-        imported=0, duplicates=0, invalid=0, pdfs_linked=0, rows=[], pdf_issues=[]
+        dry_run=dry_run,
+        total=len(rows),
+        imported=0,
+        duplicates=0,
+        invalid=0,
+        pdfs_linked=0,
+        rows=[],
+        pdf_issues=[],
     )
     new_record_ids = set()
     # A fresh seal requires the participant's provenance in the submitted CSV.
@@ -355,6 +375,8 @@ def import_smartwaiver(
             report.rows.append(row)
             report.invalid += 1
             continue
+        if (row.participant.source_status or "").casefold() == PENDING.casefold():
+            report.pending_verification += 1
         participant_key = row.participant.participant_key
         key = row.source_id, participant_key
         if key in by_participant:
@@ -388,7 +410,8 @@ def import_smartwaiver(
             proposals=[item.model_dump(mode="json") for item in proposals],
             status="proposed" if proposals else "unmatched",
         )
-        db.add(record)
+        if not dry_run:
+            db.add(record)
         new_record_ids.add(record.id)
         eligible_ids.add(record.id)
         by_source[row.source_id].append(record)
@@ -398,9 +421,12 @@ def import_smartwaiver(
 
     storage = None
     uploaded_keys = set()
-    for index_or_issue in read_pdfs(pdf_files, pdf_zip, source_ids):
+    for index_or_issue in read_pdfs(pdf_files, pdf_zip, known_ids):
         if isinstance(index_or_issue, LegacyPDFIssue):
-            report.pdf_issues.append(index_or_issue)
+            if index_or_issue.issue == "no_participant_row":
+                report.pdfs_not_in_csv += 1
+            else:
+                report.pdf_issues.append(index_or_issue)
             continue
         index, source_id, pdf = index_or_issue
         records = by_source[source_id]
@@ -426,7 +452,7 @@ def import_smartwaiver(
         for record in links:
             _seal_archive(record, key, digest)
         # Reimporting the same original never rewrites a sealed archive.
-        if links and key not in uploaded_keys and not sealed:
+        if not dry_run and links and key not in uploaded_keys and not sealed:
             try:
                 if storage is None:
                     storage = get_waiver_storage()
@@ -443,7 +469,7 @@ def import_smartwaiver(
             uploaded_keys.add(key)
         for record in links:
             report.pdfs_linked += 1
-            if record.id not in new_record_ids:
+            if not dry_run and record.id not in new_record_ids:
                 crud.audit(
                     db, popup, actor, "legacy_record", record.id, "legacy_pdf_attached"
                 )
@@ -466,11 +492,14 @@ def import_smartwaiver(
                         _seal_archive(record, pdf_key, pdf_digest)
                         report.pdfs_linked += 1
         for record in records:
-            if record.id in new_record_ids:
+            if record.id in eligible_ids and not _archive_is_sealed(record):
+                report.pdfs_missing += 1
+            if not dry_run and record.id in new_record_ids:
                 crud.audit(
                     db, popup, actor, "legacy_record", record.id, "legacy_imported"
                 )
-    db.commit()
+    if not dry_run:
+        db.commit()
     return report
 
 
@@ -553,8 +582,14 @@ def list_records(
     has_pdf: bool | None,
     limit: int,
     offset: int,
+    pending_only: bool = False,
 ) -> LegacyRecords:
     query = _records(popup)
+    if pending_only:
+        query = query.where(
+            func.lower(col(WaiverLegacyRecord.source_data)["source_status"].as_string())
+            == PENDING.lower()
+        )
     if status is not None:
         query = query.where(WaiverLegacyRecord.status == status)
     if source_waiver_id is not None:
@@ -814,9 +849,21 @@ def verify_legacy_coverage(
         )
     _read_original(record, review.participant)
     cutoff = boundary.published_at
-    if cutoff is not None and review.participant.signed_at < cutoff:
+    earliest, latest = signing_bounds(
+        review.participant.signed_at, review.participant.unzoned_waiver_date
+    )
+    dob = review.participant.date_of_birth
+    if not review.participant.guardian_name and crud.age_on(
+        dob, earliest.date()
+    ) < 18 <= crud.age_on(dob, latest.date()):
         raise waiver_conflict(
-            "review_changed", "The original predates the required re-sign."
+            "review_changed",
+            "The signing time could fall before the attendee’s 18th birthday. No guardian is recorded.",
+        )
+    if cutoff is not None and earliest < cutoff:
+        raise waiver_conflict(
+            "review_changed",
+            "The earliest possible signing time predates the required re-sign.",
         )
     if record.coverage_resign_cutoff != cutoff or not verified:
         key_id = settings.WAIVER_HMAC_ACTIVE_KEY_ID
