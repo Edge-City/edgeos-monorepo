@@ -39,6 +39,9 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 vi.mock("@/lib/google-analytics", () => ({
   trackGAApplicationEvent: vi.fn(),
 }))
+vi.mock("@/hooks/useAuth", () => ({
+  default: () => ({ user: { first_name: "Ash", last_name: "Example" } }),
+}))
 vi.mock("@/hooks/useApplicationFee", () => ({
   useApplicationFee: () => ({
     createOrResume: mockCreateOrResume,
@@ -110,7 +113,12 @@ describe("useSubmitApplication create-vs-update (rel-001 correction)", () => {
 
     await act(async () => result.current.handleDraft())
 
-    expect(ApplicationsService.createMyApplication).toHaveBeenCalled()
+    expect(ApplicationsService.createMyApplication).toHaveBeenCalledWith({
+      requestBody: expect.objectContaining({
+        first_name: "Ash",
+        last_name: "Example",
+      }),
+    })
     expect(ApplicationsService.updateMyApplication).not.toHaveBeenCalled()
     expect(trackGAApplicationEvent).toHaveBeenCalledWith({
       eventName: "application_draft_saved",
