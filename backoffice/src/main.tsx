@@ -11,6 +11,7 @@ import { ApiError, OpenAPI } from "./client"
 import { ThemeProvider } from "./components/theme-provider"
 import { Toaster } from "./components/ui/sonner"
 import { isKioskPath, kioskAuthorization } from "./lib/kiosk-auth"
+import { expireSession } from "./lib/loginRedirect"
 import "./index.css"
 import { routeTree } from "./routeTree.gen"
 
@@ -64,10 +65,8 @@ const handleApiError = (error: Error) => {
   if (error instanceof ApiError && error.status === 401) {
     // The kiosk handles its own 401s and never touches the staff session.
     if (isKioskPath(window.location.pathname)) return
-    localStorage.removeItem("access_token")
-    if (window.location.pathname !== "/login") {
-      router.navigate({ to: "/login" })
-    }
+    const destination = expireSession()
+    if (destination) router.navigate(destination)
   }
   // Don't redirect on 403 - it could mean tenant not selected (superadmin)
   // Let the UI handle showing the tenant selector

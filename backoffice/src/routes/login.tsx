@@ -1,5 +1,5 @@
 import { useForm } from "@tanstack/react-form"
-import { createFileRoute, redirect } from "@tanstack/react-router"
+import { createFileRoute } from "@tanstack/react-router"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { z } from "zod"
 
@@ -9,7 +9,8 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { LoadingButton } from "@/components/ui/loading-button"
-import useAuth, { isLoggedIn } from "@/hooks/useAuth"
+import useAuth from "@/hooks/useAuth"
+import { enterLogin, loginSearch } from "@/lib/loginRedirect"
 
 // Validation schemas
 const emailSchema = z.email("Please enter a valid email address")
@@ -20,24 +21,8 @@ const codeSchema = z
 
 export const Route = createFileRoute("/login")({
   component: Login,
-  beforeLoad: async () => {
-    // Magic-link handoff (/login#token=<jwt>) from the trial signup flow and
-    // its welcome email. The fragment never reaches the server; strip it from
-    // history so the token doesn't linger in the address bar.
-    const match = window.location.hash.match(/token=([^&]+)/)
-    if (match) {
-      localStorage.setItem("access_token", decodeURIComponent(match[1]))
-      window.history.replaceState(null, "", window.location.pathname)
-      throw redirect({
-        to: "/",
-      })
-    }
-    if (isLoggedIn()) {
-      throw redirect({
-        to: "/",
-      })
-    }
-  },
+  validateSearch: loginSearch,
+  beforeLoad: ({ search }) => enterLogin(search),
   head: () => ({
     meta: [
       {
@@ -49,6 +34,8 @@ export const Route = createFileRoute("/login")({
 
 function Login() {
   const { requestCodeMutation, verifyCodeMutation } = useAuth()
+  const navigate = Route.useNavigate()
+  const { redirect } = Route.useSearch()
   const [step, setStep] = useState<"email" | "verify">("email")
   const [submittedEmail, setSubmittedEmail] = useState("")
   const [cooldown, setCooldown] = useState(0)
@@ -102,10 +89,10 @@ function Login() {
     },
     onSubmit: ({ value }) => {
       if (verifyCodeMutation.isPending) return
-      verifyCodeMutation.mutate({
-        email: submittedEmail,
-        code: value.code,
-      })
+      verifyCodeMutation.mutate(
+        { email: submittedEmail, code: value.code },
+        { onSuccess: () => navigate({ href: redirect ?? "/", replace: true }) },
+      )
     },
   })
 
