@@ -231,6 +231,8 @@
     "gender_prefer_not": "Vil ekki segja"
   },
   "application": {
+    "draft_account": "Þú ert skráð inn sem {{email}}. Viltu skrá þig inn á reikninginn sem þú notaðir til að vista þessi drög?",
+    "stay": "Vera áfram",
     "unavailable": "Umsókn ekki í boði",
     "unavailable_description": "Umsóknarformið fyrir þennan viðburð er ekki enn stillt.",
     "step_of": "Skref {{current}} af {{total}}",

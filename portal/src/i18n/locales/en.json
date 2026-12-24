@@ -246,6 +246,8 @@
     "gender_prefer_not": "Prefer not to say"
   },
   "application": {
+    "draft_account": "You’re signed in as {{email}}. Sign in with the account you used to save this draft?",
+    "stay": "Stay",
     "unavailable": "Application Unavailable",
     "unavailable_description": "The application form for this event is not yet configured.",
     "step_of": "Step {{current}} of {{total}}",

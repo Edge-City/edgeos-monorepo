@@ -230,6 +230,8 @@
     "gender_prefer_not": "不愿透露"
   },
   "application": {
+    "draft_account": "当前登录账号为 {{email}}。要改用保存此草稿的账号登录吗？",
+    "stay": "保留当前账号",
     "unavailable": "申请不可用",
     "unavailable_description": "此活动的申请表尚未配置。",
     "step_of": "第 {{current}} 步，共 {{total}} 步",

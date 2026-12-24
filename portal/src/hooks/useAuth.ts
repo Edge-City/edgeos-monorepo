@@ -9,6 +9,7 @@ import {
   useIsAuthenticated,
 } from "@/hooks/useIsAuthenticated"
 import { queryKeys } from "@/lib/query-keys"
+import { getAuthRedirectPath, getSafeReturnTo } from "@/lib/safe-return-to"
 
 const useAuth = () => {
   const router = useRouter()
@@ -25,13 +26,18 @@ const useAuth = () => {
     enabled: isAuthenticated,
   })
 
-  const logout = useCallback(() => {
-    localStorage.removeItem("token")
-    dispatchAuthChange()
-    queryClient.clear()
+  const logout = useCallback(
+    (returnTo?: unknown) => {
+      const path =
+        typeof returnTo === "string" ? getSafeReturnTo(returnTo) : null
+      localStorage.removeItem("token")
+      dispatchAuthChange()
+      queryClient.clear()
 
-    router.push("/auth")
-  }, [queryClient, router])
+      router.push(getAuthRedirectPath(path?.startsWith("/portal/") ? path : null))
+    },
+    [queryClient, router],
+  )
 
   return {
     user,
