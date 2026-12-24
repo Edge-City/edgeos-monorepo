@@ -133,3 +133,32 @@ it.each([
 ])("drops %j from the login search", (redirect) => {
   expect(loginSearch({ redirect })).toEqual({})
 })
+
+it.each([
+  "//other.example",
+  "/\\other.example",
+  "https://other.example/path",
+])("never leaves the app for %j", async (redirect) => {
+  localStorage.setItem("access_token", "staff")
+  let search: unknown
+  const root = createRootRoute()
+  const login = createRoute({
+    getParentRoute: () => root,
+    path: "/login",
+    validateSearch: loginSearch,
+    beforeLoad: (context) => {
+      search = context.search.redirect
+      enterLogin(context.search)
+    },
+  })
+  const home = createRoute({ getParentRoute: () => root, path: "/" })
+  const router = createRouter({
+    routeTree: root.addChildren([login, home]),
+    history: createMemoryHistory({
+      initialEntries: [`/login?redirect=${encodeURIComponent(redirect)}`],
+    }),
+  })
+  await router.load()
+  expect(search).toBeUndefined()
+  expect(router.state.location.href).toBe("/")
+})
