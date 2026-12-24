@@ -1,7 +1,8 @@
 import { Progress } from "@/components/ui/progress"
 
 interface ProgressBarProps {
-  progress: number
+  /** Null when the form has no required fields to track. */
+  progress: number | null
 }
 
 /**
@@ -11,6 +12,7 @@ interface ProgressBarProps {
  * comes to rest above the footer at the end of the page.
  */
 export function ProgressBar({ progress }: ProgressBarProps) {
+  if (progress === null) return null
   return (
     <div
       data-application-progress=""

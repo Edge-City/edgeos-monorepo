@@ -862,7 +862,7 @@
     "my_profile": "My Profile",
     "sign_out": "Sign out",
     "sign_out_title": "Sign out of EdgeOS?",
-    "header_subtitle": "Manage your {{tenant}}'s experience and history",
+    "header_subtitle": "Manage your {{tenant}} experience and history",
     "invoices": "Invoices",
     "edit_profile": "Edit Profile",
     "basic_information": "Basic information",

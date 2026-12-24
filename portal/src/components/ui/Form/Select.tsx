@@ -25,8 +25,8 @@ const SelectForm = ({
 }: SelectFormProps) => {
   return (
     <FormInputWrapper>
-      <div className="space-y-1">
-        <LabelRequired htmlFor={id} isRequired={isRequired}>
+      <div className="flex flex-col gap-2">
+        <LabelRequired htmlFor={id} isRequired={isRequired} className="flex">
           {label}
         </LabelRequired>
         <Select onValueChange={onChange} value={value}>

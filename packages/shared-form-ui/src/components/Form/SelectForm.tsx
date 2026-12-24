@@ -46,9 +46,9 @@ export const SelectForm = ({
 }: SelectFormProps) => {
   return (
     <FormInputWrapper>
-      <div className="space-y-1">
+      <div className="flex flex-col gap-2">
         {label && (
-          <LabelRequired htmlFor={id} isRequired={isRequired}>
+          <LabelRequired htmlFor={id} isRequired={isRequired} className="flex">
             {label}
           </LabelRequired>
         )}
