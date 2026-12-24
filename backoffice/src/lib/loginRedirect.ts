@@ -5,27 +5,30 @@ interface LoginSearch {
 }
 
 export function loginSearch(raw: Record<string, unknown>): LoginSearch {
+  // The router merges this result over the raw query string, so a rejected
+  // value must be overwritten with undefined; omitting the key lets it through.
+  const rejected = { redirect: undefined }
   const value = raw.redirect
-  if (typeof value !== "string" || !value.startsWith("/")) return {}
+  if (typeof value !== "string" || !value.startsWith("/")) return rejected
 
   // Reject network paths both before and after URL dot-segment normalization.
-  if (/^\/[/\\]|[\t\r\n]/.test(value)) return {}
+  if (/^\/[/\\]|[\t\r\n]/.test(value)) return rejected
   const url = new URL(value, window.location.origin)
   let path: string
   try {
     path = decodeURIComponent(url.pathname)
   } catch {
-    return {}
+    return rejected
   }
   if (
     url.origin !== window.location.origin ||
     /^\/[/\\]/.test(path) ||
     /^\/login\/*$/i.test(path)
   ) {
-    return {}
+    return rejected
   }
   const target = url.pathname + url.search
-  return target === "/" ? {} : { redirect: target }
+  return target === "/" ? rejected : { redirect: target }
 }
 
 function loginDestination(href: string) {
