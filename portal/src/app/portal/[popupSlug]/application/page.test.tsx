@@ -16,6 +16,8 @@ const mocks = vi.hoisted(() => ({
     isLoadingError: false,
   },
   flowIdentifier: "flow-a" as string | null,
+  draftOwner: null as string | null,
+  user: { id: "534c60a1-f724-4372-bec8-634b3d1e9d37", email: "ash@example.com" },
   checkoutSuccess: false,
   portalFlows: undefined as
     | Array<{ id: string; slug: string; name: string }>
@@ -45,11 +47,17 @@ const mocks = vi.hoisted(() => ({
   },
 }))
 
+vi.mock("@/hooks/useAuth", () => ({
+  default: () => ({ user: mocks.user, logout: vi.fn() }),
+}))
+
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: mocks.replace }),
+  usePathname: () => "/portal/gathering/application",
   useSearchParams: () => {
     const params = new URLSearchParams()
     if (mocks.flowIdentifier) params.set("flow", mocks.flowIdentifier)
+    if (mocks.draftOwner) params.set("draft_owner", mocks.draftOwner)
     if (mocks.checkoutSuccess) params.set("checkout", "success")
     return params
   },
@@ -174,6 +182,7 @@ describe("application flow routing", () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.flowIdentifier = "flow-a"
+    mocks.draftOwner = null
     mocks.checkoutSuccess = false
     mocks.portalFlows = MULTI_FLOWS
     mocks.primaryFlowSlug = null
@@ -199,6 +208,29 @@ describe("application flow routing", () => {
     }
     mocks.applications = [application]
     mocks.getRelevantApplication.mockReturnValue(application)
+  })
+
+  it("asks before loading another account's application form", () => {
+    mocks.draftOwner = "bdc32f71-593b-49d5-91ec-f45e7cc75a01"
+
+    render(<FormPage />)
+
+    expect(screen.getByText("application.draft_account")).toBeTruthy()
+    expect(screen.queryByTestId("application-form")).toBeNull()
+    expect(mocks.dynamicForm).not.toHaveBeenCalled()
+    expect(mocks.getRelevantApplication).not.toHaveBeenCalled()
+    expect(mocks.schemaHook).not.toHaveBeenCalled()
+    expect(mocks.schemaRequest).not.toHaveBeenCalled()
+  })
+
+  it("opens the requested flow when the signed-in account owns the draft", () => {
+    mocks.draftOwner = mocks.user.id
+
+    render(<FormPage />)
+
+    expect(screen.queryByText("application.draft_account")).toBeNull()
+    expect(screen.getByTestId("application-form")).toBeTruthy()
+    expect(mocks.schemaRequest).toHaveBeenCalledWith("flow-a")
   })
 
   it("holds the form on the canonical loader while flow discovery is unresolved", () => {
