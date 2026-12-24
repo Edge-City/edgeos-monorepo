@@ -4595,6 +4595,7 @@ export type LegacyCandidate = {
 };
 
 export type LegacyImportReport = {
+    photo_consent_warning: (string | null);
     dry_run: boolean;
     total: number;
     pending_verification?: number;

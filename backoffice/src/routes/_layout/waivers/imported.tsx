@@ -259,6 +259,14 @@ function UploadCard({ popupId }: { popupId: string }) {
               this CSV.
             </p>
             <p>Pending email verification: {report.pending_verification}</p>
+            {report.photo_consent_warning && (
+              <Alert className="break-words">
+                <AlertTitle>Photo consent</AlertTitle>
+                <AlertDescription>
+                  {report.photo_consent_warning}
+                </AlertDescription>
+              </Alert>
+            )}
             {report.dry_run && report.imported + report.pdfs_linked > 0 && (
               <Button
                 disabled={run.isPending}

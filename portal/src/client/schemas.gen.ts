@@ -21658,6 +21658,17 @@ export const LegacyCandidateSchema = {
 
 export const LegacyImportReportSchema = {
     properties: {
+        photo_consent_warning: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Photo Consent Warning'
+        },
         dry_run: {
             type: 'boolean',
             title: 'Dry Run'
@@ -21713,7 +21724,7 @@ export const LegacyImportReportSchema = {
         }
     },
     type: 'object',
-    required: ['dry_run', 'total', 'imported', 'duplicates', 'invalid', 'pdfs_linked', 'rows', 'pdf_issues'],
+    required: ['photo_consent_warning', 'dry_run', 'total', 'imported', 'duplicates', 'invalid', 'pdfs_linked', 'rows', 'pdf_issues'],
     title: 'LegacyImportReport'
 } as const;
 
