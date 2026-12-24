@@ -135,7 +135,34 @@ def create_pdf(
     text(content.get("closing", ""))
     text(content.get("esign_notice", ""))
     text(content.get("guardian_notice", ""))
-    text(content.get("photo_prompt", ""))
+    participants = sorted(participants, key=lambda p: p.attendee_id)
+    prompt = content.get("photo_prompt")
+    if prompt and settings.get("photo_consent_enabled"):
+        heading = ParagraphStyle(
+            "PhotoHeading", parent=styles["Heading2"], keepWithNext=True
+        )
+        story.append(Paragraph("Photo consent", heading))
+        prompt_style = ParagraphStyle(
+            "PhotoPrompt", parent=styles["BodyText"], keepWithNext=True
+        )
+        story.append(Paragraph(_markup(prompt), prompt_style))
+        answer_style = ParagraphStyle(
+            "PhotoAnswer",
+            parent=styles["BodyText"],
+            fontName="Helvetica-Bold",
+            leftIndent=12,
+            spaceAfter=6,
+        )
+        for participant in participants:
+            answer = _answer(participant.photo_consent)
+            story.append(
+                Paragraph(
+                    f"{_markup(participant.legal_name)}'s answer: {answer}",
+                    answer_style,
+                )
+            )
+    else:
+        text(prompt)
 
     acknowledgments = content.get("required_acknowledgments", [])
     if acknowledgments:
@@ -146,7 +173,10 @@ def create_pdf(
                 "Answer", _answer(signature.acknowledgments.get(acknowledgment["id"]))
             )
 
-    text("Execution certificate", "Heading1")
+    certificate_style = ParagraphStyle(
+        "Certificate", parent=styles["Heading1"], spaceBefore=16
+    )
+    story.append(Paragraph("Execution certificate", certificate_style))
     field("Execution ID", signature.id)
     field("Signed at (UTC)", _timestamp(signature.created_at))
     field("Electronic signature consent (UTC)", _timestamp(signature.esign_consent_at))
@@ -159,7 +189,7 @@ def create_pdf(
         field("Guardian authority confirmed", _answer(signature.guardian_attestation))
     signature_mark(signature.signature_kind, signature.signature_data)
 
-    for participant in sorted(participants, key=lambda p: p.attendee_id):
+    for participant in participants:
         text(participant.legal_name, "Heading2")
         field("Role", "Minor" if participant.role == "minor" else "Self")
         field("Attendee ID", participant.attendee_id)
