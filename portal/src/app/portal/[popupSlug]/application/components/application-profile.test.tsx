@@ -1,6 +1,9 @@
 import { cleanup, render, screen } from "@testing-library/react"
 import { afterEach, expect, it, vi } from "vitest"
-import type { ApplicationFormSchema, FormFieldSchema } from "@/types/form-schema"
+import type {
+  ApplicationFormSchema,
+  FormFieldSchema,
+} from "@/types/form-schema"
 import { ApplicationProfile } from "./application-profile"
 
 vi.mock("@/hooks/useAuth", () => ({

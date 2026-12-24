@@ -34,7 +34,9 @@ const useAuth = () => {
       dispatchAuthChange()
       queryClient.clear()
 
-      router.push(getAuthRedirectPath(path?.startsWith("/portal/") ? path : null))
+      router.push(
+        getAuthRedirectPath(path?.startsWith("/portal/") ? path : null),
+      )
     },
     [queryClient, router],
   )

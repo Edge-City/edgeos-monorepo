@@ -42,8 +42,13 @@ afterEach(() => {
 function signedIn(id: string, url = link) {
   history.replaceState(null, "", url)
   localStorage.setItem("token", "session")
-  const queryClient = createTestQueryClient({ queries: { staleTime: Infinity } })
-  queryClient.setQueryData(queryKeys.profile.current, { id, email: "a@example.com" })
+  const queryClient = createTestQueryClient({
+    queries: { staleTime: Infinity },
+  })
+  queryClient.setQueryData(queryKeys.profile.current, {
+    id,
+    email: "a@example.com",
+  })
   return renderWithQueryClient(<DraftAccountCheck>Form</DraftAccountCheck>, {
     queryClient,
   })
@@ -67,11 +72,16 @@ it("keeps the current session and removes the hint on Stay", () => {
 })
 
 it("clears the prior account and returns only to the requested draft on Continue", () => {
-  const { queryClient } = signedIn("other", `${link}&email=a@example.com&code=private#answers`)
+  const { queryClient } = signedIn(
+    "other",
+    `${link}&email=a@example.com&code=private#answers`,
+  )
   fireEvent.click(screen.getByText("common.continue"))
   expect(localStorage.getItem("token")).toBeNull()
   expect(queryClient.getQueryData(queryKeys.profile.current)).toBeUndefined()
-  expect(router.push).toHaveBeenCalledWith(`/auth?redirect=${encodeURIComponent(link)}`)
+  expect(router.push).toHaveBeenCalledWith(
+    `/auth?redirect=${encodeURIComponent(link)}`,
+  )
 })
 
 it("preserves a signed-out arrival through the portal sign-in redirect", () => {
@@ -82,7 +92,9 @@ it("preserves a signed-out arrival through the portal sign-in redirect", () => {
     </Authentication>,
   )
   expect(screen.queryByText("Form")).toBeNull()
-  expect(router.replace).toHaveBeenCalledWith(`/auth?redirect=${encodeURIComponent(link)}`)
+  expect(router.replace).toHaveBeenCalledWith(
+    `/auth?redirect=${encodeURIComponent(link)}`,
+  )
 })
 
 it("does not display or forward a tampered identity", () => {
@@ -90,7 +102,9 @@ it("does not display or forward a tampered identity", () => {
   expect(screen.queryByText(/unknown/)).toBeNull()
   expect(screen.queryByText("Form")).toBeNull()
   fireEvent.click(screen.getByText("common.continue"))
-  expect(router.push).toHaveBeenCalledWith(`/auth?redirect=${encodeURIComponent(path)}`)
+  expect(router.push).toHaveBeenCalledWith(
+    `/auth?redirect=${encodeURIComponent(path)}`,
+  )
 })
 
 it("ignores a click event passed directly to logout", () => {
@@ -99,11 +113,15 @@ it("ignores a click event passed directly to logout", () => {
   expect(router.push).toHaveBeenCalledWith("/auth")
 })
 
-it.each([undefined, "//host", "/\\host", "https://host", "/auth", "/portal/../outside"])(
-  "uses plain logout without a valid portal destination: %s",
-  (destination) => {
-    const { result } = renderHook(useAuth, { wrapper: createQueryWrapper() })
-    result.current.logout(destination)
-    expect(router.push).toHaveBeenCalledWith("/auth")
-  },
-)
+it.each([
+  undefined,
+  "//host",
+  "/\\host",
+  "https://host",
+  "/auth",
+  "/portal/../outside",
+])("uses plain logout without a valid portal destination: %s", (destination) => {
+  const { result } = renderHook(useAuth, { wrapper: createQueryWrapper() })
+  result.current.logout(destination)
+  expect(router.push).toHaveBeenCalledWith("/auth")
+})

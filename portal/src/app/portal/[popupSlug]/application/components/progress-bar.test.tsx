@@ -12,6 +12,8 @@ describe("ProgressBar", () => {
 
   it("shows completion once there are required fields", () => {
     const { container } = render(<ProgressBar progress={40} />)
-    expect(container.querySelector("[data-application-progress]")).not.toBeNull()
+    expect(
+      container.querySelector("[data-application-progress]"),
+    ).not.toBeNull()
   })
 })

@@ -39,10 +39,8 @@ vi.mock("@/providers/cityProvider", () => ({
 }))
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
-    t: (
-      _: string,
-      options: { defaultValue: string; name?: string },
-    ) => options.defaultValue.replace("{{name}}", options.name ?? ""),
+    t: (_: string, options: { defaultValue: string; name?: string }) =>
+      options.defaultValue.replace("{{name}}", options.name ?? ""),
   }),
 }))
 vi.mock("next/link", () => ({

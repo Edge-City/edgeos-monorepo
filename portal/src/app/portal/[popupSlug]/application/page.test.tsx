@@ -17,7 +17,10 @@ const mocks = vi.hoisted(() => ({
   },
   flowIdentifier: "flow-a" as string | null,
   draftOwner: null as string | null,
-  user: { id: "534c60a1-f724-4372-bec8-634b3d1e9d37", email: "ash@example.com" },
+  user: {
+    id: "534c60a1-f724-4372-bec8-634b3d1e9d37",
+    email: "ash@example.com",
+  },
   checkoutSuccess: false,
   portalFlows: undefined as
     | Array<{ id: string; slug: string; name: string }>

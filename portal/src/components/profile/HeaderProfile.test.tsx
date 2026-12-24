@@ -25,9 +25,12 @@ vi.mock("@/providers/tenantProvider", () => ({
 vi.mock("@/providers/themeProvider", () => ({
   useResolvedTheme: () => ({ layout: { portal_shell: "floating_sidebar" } }),
 }))
-vi.mock("@/app/portal/[popupSlug]/passes/components/common/InvoiceModal", () => ({
-  default: () => null,
-}))
+vi.mock(
+  "@/app/portal/[popupSlug]/passes/components/common/InvoiceModal",
+  () => ({
+    default: () => null,
+  }),
+)
 vi.mock("../Sidebar/SidebarComponents", () => ({ SidebarTrigger: () => null }))
 
 import HeaderProfile from "./HeaderProfile"
