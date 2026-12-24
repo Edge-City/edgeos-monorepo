@@ -704,6 +704,7 @@
   },
   "profile": {
     "my_profile": "Prófíllinn minn",
+    "sign_out": "Skrá út",
     "header_subtitle": "Upplýsingarnar þínar og saga þín hjá {{tenant}}",
     "invoices": "Reikningar",
     "edit_profile": "Breyta prófíl",

@@ -5,8 +5,8 @@ import { useTranslation } from "react-i18next"
 import InvoiceModal from "@/app/portal/[popupSlug]/passes/components/common/InvoiceModal"
 import useAuth from "@/hooks/useAuth"
 import { useHasNoPortalPopups } from "@/hooks/useHasNoPortalPopups"
-import { useCityProvider } from "@/providers/cityProvider"
 import { cn } from "@/lib/utils"
+import { useCityProvider } from "@/providers/cityProvider"
 import { useTenant } from "@/providers/tenantProvider"
 import { useResolvedTheme } from "@/providers/themeProvider"
 import { SidebarTrigger } from "../Sidebar/SidebarComponents"
@@ -22,7 +22,8 @@ const HeaderProfile = () => {
   const hasInvoiceFields = !!city?.invoice_company_name
   // No popup means no sidebar, so this page needs its own way home.
   const hasNoPopups = useHasNoPortalPopups()
-  const floating = useResolvedTheme().layout?.portal_shell === "floating_sidebar"
+  const floating =
+    useResolvedTheme().layout?.portal_shell === "floating_sidebar"
 
   return (
     <div
@@ -51,7 +52,7 @@ const HeaderProfile = () => {
           <SidebarTrigger className="mt-0.5 shrink-0 md:mt-0 xl:hidden" />
         )}
         <div className="min-w-0 flex-1">
-          <h1 className="text-2xl font-bold text-foreground">
+          <h1 className="text-xl font-bold text-foreground md:text-2xl">
             {t("profile.my_profile")}
           </h1>
           <p className="text-muted-foreground">
@@ -81,12 +82,11 @@ const HeaderProfile = () => {
 
           <Button
             variant="outline"
-            aria-label={t("profile.log_out")}
             className="text-foreground border-border hover:bg-muted bg-transparent"
             onClick={() => logout()}
           >
             <LogOut className="h-4 w-4" />
-            <span className="hidden sm:inline">{t("profile.log_out")}</span>
+            {t("profile.sign_out")}
           </Button>
         </div>
       </div>
