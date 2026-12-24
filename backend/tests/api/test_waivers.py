@@ -11,6 +11,7 @@ from pathlib import Path
 from unittest.mock import AsyncMock, Mock
 from uuid import UUID, uuid4
 
+import pikepdf
 import pytest
 from loguru import logger
 from PIL import Image, ImageDraw
@@ -31,6 +32,7 @@ from app.api.product.models import Products
 from app.api.shared.enums import UserRole
 from app.api.user.models import Users
 from app.api.waiver import coverage
+from app.api.waiver.documents import create_pdf
 from app.api.waiver.mail import send_waiver_email
 from app.api.waiver.models import (
     WaiverAuditEvent,
@@ -915,6 +917,56 @@ def test_roster_tracks_admission_status_and_resign_cutoff(
     assert response.is_success, response.text
     assert _roster(client, popup, admin, required=True, status="outdated")["total"] == 0
     assert _roster(client, popup, admin, required=True, status="signed")["total"] == 1
+
+
+@pytest.mark.parametrize("prompt", [None, "Photo terms. " * 900])
+def test_pdf_photo_answers_stay_with_prompt(prompt):
+    now = datetime.now(UTC)
+    version = WaiverTemplateVersion(
+        published_at=now,
+        content={
+            "title": "Family waiver",
+            "photo_prompt": prompt,
+            "settings": {"photo_consent_enabled": prompt is not None},
+        },
+    )
+    signature = WaiverSignature(
+        created_at=now,
+        esign_consent_at=now,
+        signature_kind="typed",
+        signature_data="Morgan Example",
+        guardian_name="Morgan Example",
+    )
+    participants = [
+        WaiverSignatureParticipant(
+            attendee_id=uuid4(),
+            legal_name=name,
+            role=role,
+            photo_consent=choice if prompt else None,
+        )
+        for name, role, choice in [
+            ("Morgan Example", "self", True),
+            ("Riley Example", "minor", False),
+            ("Alex Example", "minor", None),
+        ]
+    ]
+    with pikepdf.open(BytesIO(create_pdf(version, signature, participants))) as pdf:
+        pages = [
+            " ".join(
+                str(operands[0])
+                for operands, operator in pikepdf.parse_content_stream(page)
+                if str(operator) == "Tj"
+            )
+            for page in pdf.pages
+        ]
+    if prompt:
+        assert "Morgan Example's answer: Yes" in pages[0]
+        assert "Riley Example's answer: No" in pages[0]
+        assert "Alex Example's answer: Not recorded" in pages[0]
+        assert "Photo terms." in pages[0] and "Photo terms." in pages[1]
+        assert "Execution certificate" not in pages[0]
+    else:
+        assert "answer:" not in " ".join(pages)
 
 
 def test_pdf_retry_integrity_and_scope(

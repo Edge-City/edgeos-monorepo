@@ -135,6 +135,24 @@ def create_pdf(
     text(content.get("closing", ""))
     text(content.get("esign_notice", ""))
     text(content.get("guardian_notice", ""))
+    participants = sorted(participants, key=lambda p: p.attendee_id)
+    if content.get("photo_prompt") and settings.get("photo_consent_enabled"):
+        text("Photo consent", "Heading2")
+        answer_style = ParagraphStyle(
+            "PhotoAnswer",
+            parent=styles["BodyText"],
+            fontName="Helvetica-Bold",
+            leftIndent=12,
+            keepWithNext=True,
+        )
+        for participant in participants:
+            answer = _answer(participant.photo_consent)
+            story.append(
+                Paragraph(
+                    f"{_markup(participant.legal_name)}'s answer: {answer}",
+                    answer_style,
+                )
+            )
     text(content.get("photo_prompt", ""))
 
     acknowledgments = content.get("required_acknowledgments", [])
@@ -159,7 +177,7 @@ def create_pdf(
         field("Guardian authority confirmed", _answer(signature.guardian_attestation))
     signature_mark(signature.signature_kind, signature.signature_data)
 
-    for participant in sorted(participants, key=lambda p: p.attendee_id):
+    for participant in participants:
         text(participant.legal_name, "Heading2")
         field("Role", "Minor" if participant.role == "minor" else "Self")
         field("Attendee ID", participant.attendee_id)
