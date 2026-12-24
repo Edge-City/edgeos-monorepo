@@ -902,7 +902,11 @@ export function ApplicationDetail({
     },
   })
 
-  const { data: reviewSummary, refetch: refetchReviews } = useQuery({
+  const {
+    data: reviewSummary,
+    isSuccess: summaryReady,
+    refetch: refetchReviews,
+  } = useQuery({
     queryKey: ["review-summary", application.id],
     queryFn: () =>
       ApplicationReviewsService.getReviewSummary({
@@ -1043,17 +1047,19 @@ export function ApplicationDetail({
 
   const votingPanel = (
     <div className="space-y-4">
-      {isWeightedVoting ? (
-        <WeightedVoting
-          application={application}
-          onSuccess={handleReviewSuccess}
-        />
-      ) : (
-        <SimpleVoting
-          application={application}
-          onSuccess={handleReviewSuccess}
-        />
-      )}
+      {summaryReady &&
+        reviewSummary.can_vote &&
+        (isWeightedVoting ? (
+          <WeightedVoting
+            application={application}
+            onSuccess={handleReviewSuccess}
+          />
+        ) : (
+          <SimpleVoting
+            application={application}
+            onSuccess={handleReviewSuccess}
+          />
+        ))}
       <SkipReview application={application} onSuccess={handleReviewSuccess} />
     </div>
   )

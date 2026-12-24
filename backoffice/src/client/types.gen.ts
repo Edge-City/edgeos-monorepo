@@ -6213,6 +6213,7 @@ export type ReviewDecision = 'strong_yes' | 'yes' | 'no' | 'strong_no';
  * Summary of reviews for an application.
  */
 export type ReviewSummary = {
+    can_vote: boolean;
     total_reviews: number;
     strong_yes_count: number;
     yes_count: number;

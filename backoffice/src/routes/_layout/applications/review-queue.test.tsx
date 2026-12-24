@@ -1,10 +1,23 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { act, render, screen, waitFor } from "@testing-library/react"
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react"
 import { useSyncExternalStore } from "react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
+import type * as DetailModule from "@/components/ApplicationDetail"
 
 const ids = (...list: string[]) =>
-  list.map((id) => ({ id, status: "in review" }))
+  list.map((id) => ({
+    id,
+    status: "in review",
+    popup_id: "popup-1",
+    human: { first_name: id },
+  }))
 
 const h = vi.hoisted(() => {
   const store = {
@@ -14,6 +27,12 @@ const h = vi.hoisted(() => {
   }
   return {
     store,
+    realDetail: false,
+    canVote: true,
+    submit: vi.fn(async () => ({})),
+    get: vi.fn(),
+    select: vi.fn(),
+    reviews: [] as { reviewer_id: string }[],
     auth: { isOperatorOrAbove: true },
     workspace: {
       isContextReady: true,
@@ -26,7 +45,20 @@ const h = vi.hoisted(() => {
 })
 
 vi.mock("@/client", () => ({
+  ApplicationsService: { getApplication: h.get },
+  PopupsService: {
+    listPopups: async () => ({ results: ids("popup-1", "popup-2") }),
+    getPopup: async () => ({}),
+  },
+  FormFieldsService: { getApplicationSchema: async () => ({}) },
+  ApprovalStrategiesService: { getApprovalStrategy: async () => ({}) },
   ApplicationReviewsService: {
+    submitReview: h.submit,
+    getReviewSummary: async () => ({
+      reviews: h.reviews,
+      total_reviews: h.reviews.length,
+      can_vote: h.canVote,
+    }),
     listPendingReviews: vi.fn(async () => {
       await h.gate
       return { results: h.queue, paging: { total: h.queue.length } }
@@ -60,21 +92,30 @@ vi.mock("@tanstack/react-router", () => ({
 }))
 
 vi.mock("@/contexts/WorkspaceContext", () => ({
-  useWorkspace: () => h.workspace,
+  useWorkspace: () => ({ ...h.workspace, setSelectedPopupId: h.select }),
 }))
 vi.mock("@/hooks/useAuth", () => ({
-  default: () => h.auth,
+  default: () => ({ ...h.auth, user: { id: "me" } }),
 }))
-vi.mock("@/components/ApplicationDetail", () => ({
-  ApplicationDetail: (props: {
-    application: { id: string }
-    onReviewSuccess: () => void
-    onReviewComplete?: (id: string) => void
-  }) => {
-    h.detail = props
-    return <div data-testid="current">{props.application.id}</div>
-  },
+vi.mock("@/components/applications/ApplicationCommentThread", () => ({
+  ApplicationCommentThread: () => null,
 }))
+vi.mock("@/components/applications/ApplicationRelatedRecords", () => ({
+  ApplicationRelatedRecords: () => null,
+}))
+vi.mock("@/components/ApplicationDetail", async (importOriginal) => {
+  const { ApplicationDetail } = await importOriginal<typeof DetailModule>()
+  return {
+    ApplicationDetail: (props: React.ComponentProps<typeof ApplicationDetail>) => {
+      h.detail = { ...props }
+      return h.realDetail ? (
+        <ApplicationDetail {...props} />
+      ) : (
+        <div data-testid="current">{props.application.id}</div>
+      )
+    },
+  }
+})
 
 import { ApplicationReviewsService } from "@/client"
 import { Route } from "./review-queue"
@@ -113,6 +154,12 @@ const detail = () =>
 
 beforeEach(() => {
   h.store.search = {}
+  h.realDetail = false
+  h.get.mockReset()
+  h.select.mockClear()
+  h.submit.mockClear()
+  h.canVote = true
+  h.reviews = []
   h.store.replaceCalls = []
   h.queue = ids("a", "b", "c")
   h.gate = null
@@ -186,7 +233,7 @@ describe("review queue deep link", () => {
     })
     // Cached data still lists "a" while the refetch is in flight.
     await waitFor(() => expect(h.store.search.application_id).toBeUndefined())
-    expect(current()).toBe("a")
+    expect(screen.queryByTestId("current")).toBeNull()
     await act(async () => {
       release()
     })
@@ -221,11 +268,109 @@ describe("review queue deep link", () => {
     expect(h.store.replaceCalls.length).toBe(before)
   })
 
-  it("falls back once, with a notice, for a link that isn't in the queue", async () => {
-    h.store.search = { application_id: "zzz" }
+  it("opens a skipped application, even with an empty queue", async () => {
+    h.queue = []
+    h.store.search = { application_id: "s" }
+    h.get.mockResolvedValue({ ...ids("s")[0], skipped_by_me: true })
     mount()
+    await waitFor(() => expect(current()).toBe("s"))
+    expect(screen.getByText(/You skipped/)).toBeTruthy()
+    expect(h.store.replaceCalls).toEqual([])
+  })
+
+  it("shows a teammate’s link outside my pending queue", async () => {
+    h.store.search = { application_id: "t" }
+    h.get.mockResolvedValue(ids("t")[0])
+    h.reviews = [{ reviewer_id: "me" }]
+    mount()
+    await screen.findByText(/already reviewed/)
+    expect(current()).toBe("t")
+    expect(h.store.replaceCalls).toEqual([])
+  })
+
+  it("opens a decided application without voting controls", async () => {
+    h.realDetail = true
+    h.store.search = { application_id: "t" }
+    h.get.mockResolvedValue({ ...ids("t")[0], status: "rejected" })
+    mount()
+    await screen.findByText("Application status: rejected.")
+    expect(screen.queryByText("Approve")).toBeNull()
+    expect(screen.queryByText("Skip")).toBeNull()
+  })
+
+  it("never substitutes a pending applicant for an unknown id", async () => {
+    h.store.search = { application_id: "zzz" }
+    h.get.mockRejectedValue(new Error("Not found"))
+    mount()
+    await screen.findByText("Application unavailable")
+    expect(screen.queryByTestId("current")).toBeNull()
+    expect(h.store.replaceCalls).toEqual([])
+    fireEvent.click(screen.getByText("Go to queue"))
     await waitFor(() => expect(current()).toBe("a"))
-    expect(h.store.search.application_id).toBe("a")
-    expect(screen.getByText(/isn't in your queue/)).toBeTruthy()
+  })
+
+  it("switches to the linked gathering before rendering", async () => {
+    h.store.search = { application_id: "x" }
+    h.get.mockResolvedValue({ ...ids("x")[0], popup_id: "popup-2" })
+    const view = mount()
+    await waitFor(() => expect(h.select).toHaveBeenCalledWith("popup-2"))
+    expect(screen.queryByTestId("current")).toBeNull()
+    h.workspace.selectedPopupId = "popup-2"
+    h.queue = ids("y", "x")
+    view.rerender()
+    await waitFor(() => expect(current()).toBe("x"))
+    expect(h.store.replaceCalls).toEqual([])
+  })
+
+  it("does not select an inaccessible gathering", async () => {
+    h.store.search = { application_id: "x" }
+    h.get.mockResolvedValue({ ...ids("x")[0], popup_id: "private" })
+    mount()
+    await screen.findByText("Application unavailable")
+    expect(h.select).not.toHaveBeenCalled()
+    expect(screen.queryByTestId("current")).toBeNull()
+  })
+
+  it("keeps skip but hides voting for a non-reviewer on an override flow", async () => {
+    h.realDetail = true
+    h.canVote = false
+    h.store.search = { application_id: "x" }
+    h.get.mockResolvedValue(ids("x")[0])
+    const { client } = mount()
+    await screen.findAllByText("Skip")
+    await waitFor(() => expect(client.isFetching()).toBe(0))
+    expect(screen.queryByText("Approve")).toBeNull()
+    expect(screen.queryByText("Reject")).toBeNull()
+  })
+
+  it("submits for the displayed applicant even when the queue refetches during confirmation", async () => {
+    h.realDetail = true
+    h.store.search = { application_id: "b" }
+    const { client } = mount()
+    fireEvent.click((await screen.findAllByText("Approve"))[0])
+    const dialog = await screen.findByRole("dialog")
+    expect(dialog.textContent).toContain('"b')
+    h.queue = ids("c", "a", "b")
+    await act(() => client.invalidateQueries({ queryKey: ["pending-reviews"] }))
+    await screen.findByText("3 / 3")
+    fireEvent.click(within(dialog).getByText("Approve"))
+    await waitFor(() =>
+      expect(h.submit).toHaveBeenCalledWith({
+        applicationId: "b",
+        requestBody: { decision: "yes" },
+      }),
+    )
+  })
+
+  it("keeps the same person when a refetch removes them from pending", async () => {
+    h.store.search = { application_id: "b" }
+    h.get.mockResolvedValue({ ...ids("b")[0], skipped_by_me: true })
+    const { client } = mount()
+    await waitFor(() => expect(current()).toBe("b"))
+    h.queue = ids("c", "a")
+    await act(() => client.invalidateQueries({ queryKey: ["pending-reviews"] }))
+    await screen.findByText(/You skipped/)
+    expect(current()).toBe("b")
+    expect(h.store.replaceCalls).toEqual([])
   })
 })

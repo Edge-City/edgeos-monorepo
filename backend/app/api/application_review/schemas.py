@@ -85,6 +85,7 @@ class ApplicationReviewSkipPublic(BaseModel):
 class ReviewSummary(BaseModel):
     """Summary of reviews for an application."""
 
+    can_vote: bool
     total_reviews: int
     strong_yes_count: int
     yes_count: int

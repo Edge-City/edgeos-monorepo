@@ -30428,6 +30428,10 @@ export const ReviewDecisionSchema = {
 
 export const ReviewSummarySchema = {
     properties: {
+        can_vote: {
+            type: 'boolean',
+            title: 'Can Vote'
+        },
         total_reviews: {
             type: 'integer',
             title: 'Total Reviews'
@@ -30468,7 +30472,7 @@ export const ReviewSummarySchema = {
         }
     },
     type: 'object',
-    required: ['total_reviews', 'strong_yes_count', 'yes_count', 'no_count', 'strong_no_count', 'reviews'],
+    required: ['can_vote', 'total_reviews', 'strong_yes_count', 'yes_count', 'no_count', 'strong_no_count', 'reviews'],
     title: 'ReviewSummary',
     description: 'Summary of reviews for an application.'
 } as const;

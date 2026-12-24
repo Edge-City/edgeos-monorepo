@@ -3,7 +3,6 @@ import {
   fetchAllPages,
   findQueueIndex,
   idAfterReview,
-  resolveQueueTarget,
   validateReviewQueueSearch,
 } from "./reviewQueue"
 
@@ -22,14 +21,13 @@ describe("validateReviewQueueSearch", () => {
       application_id: ID,
     })
   })
-  it.each([
-    undefined,
-    "",
-    "not-a-uuid",
-    42,
-    ["x"],
-  ])("drops %j", (application_id) => {
-    expect(validateReviewQueueSearch({ application_id })).toEqual({})
+  it("leaves the plain queue unlinked", () => {
+    expect(validateReviewQueueSearch({})).toEqual({})
+  })
+  it.each(["", "not-a-uuid", 42, ["x"]])("flags invalid %j", (application_id) => {
+    expect(validateReviewQueueSearch({ application_id })).toEqual({
+      application_id: "",
+    })
   })
 })
 
@@ -44,30 +42,6 @@ describe("queue position", () => {
     expect(idAfterReview(apps, 0)).toBe("b")
     expect(idAfterReview(apps, 2)).toBe("b")
     expect(idAfterReview([{ id: "a" }], 0)).toBeUndefined()
-  })
-})
-
-describe("resolveQueueTarget", () => {
-  const apps = [{ id: "a" }, { id: "b" }]
-  it("keeps a linked application that is in the queue", () => {
-    expect(resolveQueueTarget(apps, "b")).toEqual({
-      kind: "show",
-      id: "b",
-      linkMissing: false,
-    })
-  })
-  it("falls back to the first application and flags a missing link", () => {
-    expect(resolveQueueTarget(apps, "zzz")).toEqual({
-      kind: "show",
-      id: "a",
-      linkMissing: true,
-    })
-    expect(resolveQueueTarget(apps, undefined)).toMatchObject({
-      linkMissing: false,
-    })
-  })
-  it("reports an emptied queue even when a link is still set", () => {
-    expect(resolveQueueTarget([], "a")).toEqual({ kind: "empty" })
   })
 })
 
