@@ -77,9 +77,10 @@ const ROW_ISSUES: Record<string, string> = {
   conflicting_signed_at: "The same waiver has different signed times.",
 }
 const FILE_ISSUES: Record<string, string> = {
-  invalid_filename:
-    "The file name is not a waiver ID. Name it <Waiver ID>.pdf.",
-  no_participant_row: "No row in the CSV has this waiver ID.",
+  invalid_filename: "Use the original filename or Waiver ID.pdf.",
+  ambiguous_pdf:
+    "More than one waiver ID matches. Check the PDF and name it Waiver ID.pdf.",
+  invalid_archive_entry: "This ZIP entry isn’t a supported file.",
   duplicate_pdf: "This PDF was uploaded more than once.",
   invalid_pdf: "This is not a readable PDF.",
   pdf_conflict: "A different PDF is already stored for this waiver.",
@@ -135,9 +136,10 @@ function UploadCard({ popupId }: { popupId: string }) {
   const gatheringName = popup?.name ?? "this gathering"
 
   const run = useMutation({
-    mutationFn: () =>
+    mutationFn: (dryRun: boolean) =>
       WaiversService.importLegacyWaivers({
         popupId,
+        dryRun,
         formData: {
           participant_csv: csv as File,
           ...(zip ? { pdf_zip: zip } : pdfs.length ? { pdfs } : {}),
@@ -146,6 +148,7 @@ function UploadCard({ popupId }: { popupId: string }) {
     onSuccess: (result) => {
       setConfirmOpen(false)
       setReport(result)
+      if (result.dry_run) return
       queryClient.invalidateQueries({ queryKey: ["waiver-legacy"] })
       queryClient.invalidateQueries({ queryKey: ["waiver-roster"] })
     },
@@ -155,8 +158,7 @@ function UploadCard({ popupId }: { popupId: string }) {
     },
   })
 
-  const problems =
-    report?.rows.filter((row) => row.outcome !== "imported") ?? []
+  const problems = report?.rows.filter((row) => row.outcome === "invalid") ?? []
   const fileName = (index: number) =>
     !zip && pdfs[index - 1] ? pdfs[index - 1].name : `File ${index}`
 
@@ -167,11 +169,17 @@ function UploadCard({ popupId }: { popupId: string }) {
       </CardHeader>
       <CardContent className="space-y-4">
         <p className="text-sm text-muted-foreground">
-          Upload the participant CSV, and optionally the original PDFs (named{" "}
-          <code>Waiver ID.pdf</code>) or one ZIP of them. Nothing is matched
-          automatically: imported records wait for you to review them below.
+          Use one gathering’s CSV with the original PDFs or a ZIP. Keep the
+          SmartWaiver filenames or use Waiver ID.pdf. For large uploads, make
+          separate ZIPs under 90 MB and check and import each with the same CSV.
+          If a request times out, retry with fewer PDFs. Existing matches stay
+          in place.
         </p>
-        <div className="grid gap-4 md:grid-cols-3">
+        <fieldset
+          className="grid gap-4 md:grid-cols-3"
+          disabled={run.isPending}
+          onChange={() => setReport(null)}
+        >
           <div className="space-y-2">
             <Label htmlFor="legacy-csv">Participant CSV</Label>
             <Input
@@ -204,14 +212,14 @@ function UploadCard({ popupId }: { popupId: string }) {
               onChange={(event) => setZip(event.target.files?.[0] ?? null)}
             />
           </div>
-        </div>
+        </fieldset>
         <LoadingButton
-          loading={run.isPending}
-          disabled={!csv}
-          onClick={() => setConfirmOpen(true)}
+          loading={run.isPending && !confirmOpen}
+          disabled={!csv || run.isPending}
+          onClick={() => run.mutate(true)}
         >
           <Upload className="mr-2 h-4 w-4" />
-          Import into {gatheringName}
+          Check files
         </LoadingButton>
         <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
           <DialogContent>
@@ -228,7 +236,8 @@ function UploadCard({ popupId }: { popupId: string }) {
               </Button>
               <LoadingButton
                 loading={run.isPending}
-                onClick={() => run.mutate()}
+                disabled={!report?.dry_run}
+                onClick={() => run.mutate(false)}
               >
                 Import
               </LoadingButton>
@@ -239,10 +248,25 @@ function UploadCard({ popupId }: { popupId: string }) {
         {report && (
           <div className="space-y-3 rounded-md border p-4 text-sm">
             <p className="font-medium">
-              {report.imported} imported, {report.duplicates} already imported,{" "}
-              {report.invalid} skipped, {report.pdfs_linked} with an original
-              PDF.
+              {report.dry_run ? "Preview" : "Import complete"} · {report.total}{" "}
+              rows: {report.imported} {report.dry_run ? "new" : "imported"},{" "}
+              {report.duplicates} already imported, {report.invalid} invalid.
             </p>
+            <p>
+              Originals: {report.pdfs_linked}{" "}
+              {report.dry_run ? "to link" : "newly linked"},{" "}
+              {report.pdfs_missing} missing, {report.pdfs_not_in_csv} outside
+              this CSV.
+            </p>
+            <p>Pending email verification: {report.pending_verification}</p>
+            {report.dry_run && report.imported + report.pdfs_linked > 0 && (
+              <Button
+                disabled={run.isPending}
+                onClick={() => setConfirmOpen(true)}
+              >
+                Import into {gatheringName}
+              </Button>
+            )}
             {problems.length > 0 && (
               <ul className="space-y-1">
                 {problems.map((row) => (
@@ -272,15 +296,17 @@ function UploadCard({ popupId }: { popupId: string }) {
 
 function Records({ popupId }: { popupId: string }) {
   const [status, setStatus] = useState<RecordStatus | "all">("all")
+  const [pendingOnly, setPendingOnly] = useState(false)
   const [offset, setOffset] = useState(0)
   const [pickFor, setPickFor] = useState<LegacyRecord | null>(null)
 
   const { data, isLoading } = useQuery({
-    queryKey: ["waiver-legacy", popupId, status, offset],
+    queryKey: ["waiver-legacy", popupId, status, pendingOnly, offset],
     queryFn: () =>
       WaiversService.getLegacyWaivers({
         popupId,
         status: status === "all" ? undefined : status,
+        pendingOnly,
         limit: PAGE,
         offset,
       }),
@@ -317,6 +343,16 @@ function Records({ popupId }: { popupId: string }) {
             ))}
           </SelectContent>
         </Select>
+        <Label>
+          <Checkbox
+            checked={pendingOnly}
+            onCheckedChange={(checked) => {
+              setPendingOnly(checked === true)
+              setOffset(0)
+            }}
+          />
+          Pending email verification
+        </Label>
         {data && (
           <span className="text-sm text-muted-foreground">
             {data.total} record{data.total === 1 ? "" : "s"}
@@ -523,6 +559,16 @@ function RecordCard({
         .join(" ")
     : "Unknown"
   const busy = confirm.isPending || reject.isPending || approve.isPending
+  const pending =
+    person?.source_status?.toLowerCase() === "pending email verification"
+  const source = person?.source_status && (
+    <Badge variant={pending ? "destructive" : "outline"}>
+      SmartWaiver: {person.source_status}
+    </Badge>
+  )
+  const signed = person?.unzoned_waiver_date
+    ? `${person.unzoned_waiver_date} (time zone unconfirmed)`
+    : person && formatDateTime(person.signed_at)
 
   return (
     <Card>
@@ -533,12 +579,13 @@ function RecordCard({
             {person && (
               <p className="text-sm text-muted-foreground">
                 Born {person.date_of_birth} · {person.email ?? "no email"} ·
-                signed {formatDateTime(person.signed_at)}
+                signed {signed}
               </p>
             )}
             <p className="font-mono text-xs text-muted-foreground">
               Waiver ID {record.source_waiver_id}
             </p>
+            {source}
           </div>
           <div className="flex items-center gap-2">
             <Badge
@@ -719,6 +766,16 @@ function RecordCard({
                 checked the original PDF.
               </DialogDescription>
             </DialogHeader>
+            <div className="space-y-2 text-sm">
+              {source}
+              {pending && (
+                <p>
+                  SmartWaiver has not confirmed ownership of this email. Check
+                  the attendee’s identity before approving.
+                </p>
+              )}
+              <p>Signed {signed}</p>
+            </div>
             <div className="flex items-start gap-3">
               <Checkbox
                 id={`approve-${record.id}`}

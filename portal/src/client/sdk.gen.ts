@@ -15145,6 +15145,7 @@ export class WaiversService {
      * @param data The data for the request.
      * @param data.popupId
      * @param data.formData
+     * @param data.dryRun
      * @param data.xTenantId
      * @returns LegacyImportReport Successful Response
      * @throws ApiError
@@ -15159,6 +15160,9 @@ export class WaiversService {
             headers: {
                 'X-Tenant-Id': data.xTenantId
             },
+            query: {
+                dry_run: data.dryRun
+            },
             formData: data.formData,
             mediaType: 'multipart/form-data',
             errors: {
@@ -15172,6 +15176,7 @@ export class WaiversService {
      * @param data The data for the request.
      * @param data.popupId
      * @param data.status
+     * @param data.pendingOnly
      * @param data.sourceWaiverId
      * @param data.attendeeId
      * @param data.hasPdf
@@ -15193,6 +15198,7 @@ export class WaiversService {
             },
             query: {
                 status: data.status,
+                pending_only: data.pendingOnly,
                 source_waiver_id: data.sourceWaiverId,
                 attendee_id: data.attendeeId,
                 has_pdf: data.hasPdf,
