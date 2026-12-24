@@ -6,6 +6,7 @@ import { HumansService } from "@/client"
 import { useIsAuthenticated } from "@/hooks/useIsAuthenticated"
 import { clearAuthToken } from "@/lib/auth-session"
 import { queryKeys } from "@/lib/query-keys"
+import { getAuthRedirectPath, getSafeReturnTo } from "@/lib/safe-return-to"
 
 const useAuth = () => {
   const isAuthenticated = useIsAuthenticated()
@@ -20,10 +21,12 @@ const useAuth = () => {
     enabled: isAuthenticated,
   })
 
-  const logout = useCallback(() => {
-    // A full page load, so nothing in flight for this person can write to
-    // the next one's cache.
-    clearAuthToken({ assign: "/auth" })
+  const logout = useCallback((returnTo?: unknown) => {
+    const path = typeof returnTo === "string" ? getSafeReturnTo(returnTo) : null
+    // Reload so in-flight requests cannot write to the next person's cache.
+    clearAuthToken({
+      assign: getAuthRedirectPath(path?.startsWith("/portal/") ? path : null),
+    })
   }, [])
 
   return {

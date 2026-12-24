@@ -234,6 +234,8 @@
     "gender_prefer_not": "Prefiero no decir"
   },
   "application": {
+    "draft_account": "Has iniciado sesión como {{email}}. ¿Quieres iniciar sesión con la cuenta que usaste para guardar este borrador?",
+    "stay": "Quedarme",
     "unavailable": "Aplicación no disponible",
     "unavailable_description": "El formulario de aplicación para este evento aún no está configurado.",
     "step_of": "Paso {{current}} de {{total}}",
