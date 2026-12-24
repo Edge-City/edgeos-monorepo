@@ -68,6 +68,9 @@ function PortalShellFrame({
     ? undefined
     : theme.backgrounds?.portal
   const hasBackground = hasVisibleSurfaceBackground(portalBackground)
+  // Floating bars cast a shadow, so the background runs behind them too:
+  // the layer lives on the whole inset, not just the area below the bar.
+  const floating = shell === "floating_sidebar"
   const showHeader = !isProfilePage && !isCheckoutPage
   const constrainWidth = !isCheckoutPage && Boolean(theme.layout?.content_width)
   // Checkout keeps its immersive canvas, so the branding footer only closes
@@ -84,8 +87,12 @@ function PortalShellFrame({
       />
       <SidebarInset
         data-portal-shell={shell}
-        className="portal-chrome max-h-svh overflow-hidden bg-muted/30 text-foreground"
+        className={cn(
+          "portal-chrome max-h-svh overflow-hidden text-foreground",
+          floating ? "bg-background" : "bg-muted/30",
+        )}
       >
+        {floating && <ThemeBackgroundLayer background={portalBackground} />}
         {shell === "top_nav" && !isCheckoutPage && <PortalTopNav />}
         {showHeader && <HeaderBar />}
         {showHeader && <ProfileCompletionReminder />}
@@ -93,8 +100,13 @@ function PortalShellFrame({
         {isCheckoutPage && (
           <CheckoutSidebarBar showOnDesktop={showCheckoutBarOnDesktop} />
         )}
-        <div className="relative flex min-h-0 flex-1 flex-col bg-background">
-          <ThemeBackgroundLayer background={portalBackground} />
+        <div
+          className={cn(
+            "relative flex min-h-0 flex-1 flex-col",
+            !floating && "bg-background",
+          )}
+        >
+          {!floating && <ThemeBackgroundLayer background={portalBackground} />}
           {/* `id` lets pages target this exact element for scroll-position
               save/restore. `document.querySelector("main")` would resolve to
               the outer <main> rendered by SidebarInset, which has

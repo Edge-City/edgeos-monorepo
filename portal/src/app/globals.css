@@ -687,6 +687,8 @@
 /* The top bar and profile header take the floating sidebar's corners and its
    0.5rem gap to the page edge (the sidebar's own outer padding). */
 .portal-floating-bar {
+  position: relative;
+  z-index: 10;
   margin: 0.5rem;
   border-width: 1px;
 }
