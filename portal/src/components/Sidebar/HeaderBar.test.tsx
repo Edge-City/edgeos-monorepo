@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 let pathname = "/portal/summit/shop/attendee"
 let hasNoPopups = false
+let portalShell: string | undefined
 
 vi.mock("next/navigation", () => ({
   usePathname: () => pathname,
@@ -46,6 +47,10 @@ vi.mock("@/hooks/useHasNoPortalPopups", () => ({
   useHasNoPortalPopups: () => hasNoPopups,
 }))
 
+vi.mock("@/providers/themeProvider", () => ({
+  useResolvedTheme: () => ({ layout: { portal_shell: portalShell } }),
+}))
+
 vi.mock("./CartBadge", () => ({ default: () => null }))
 vi.mock("./hooks/useBreadcrumbNameMapping", () => ({
   default: () => ({ nameMapping: {}, isLoading: false }),
@@ -58,6 +63,19 @@ describe("HeaderBar breadcrumbs", () => {
   beforeEach(() => {
     pathname = "/portal/summit/shop/attendee"
     hasNoPopups = false
+    portalShell = undefined
+  })
+
+  it("rounds and insets the bar only under the floating sidebar shell", () => {
+    const { container, rerender } = render(<HeaderBar />)
+    const header = () => container.querySelector("header") as HTMLElement
+    expect(header().classList.contains("portal-floating-bar")).toBe(false)
+    expect(header().classList.contains("border-b")).toBe(true)
+
+    portalShell = "floating_sidebar"
+    rerender(<HeaderBar />)
+    expect(header().classList.contains("portal-floating-bar")).toBe(true)
+    expect(header().classList.contains("border-b")).toBe(false)
   })
 
   it("renders Commerce without a link when its aggregate route is absent", () => {

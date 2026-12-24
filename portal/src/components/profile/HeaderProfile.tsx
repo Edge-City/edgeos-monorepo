@@ -6,7 +6,9 @@ import InvoiceModal from "@/app/portal/[popupSlug]/passes/components/common/Invo
 import useAuth from "@/hooks/useAuth"
 import { useHasNoPortalPopups } from "@/hooks/useHasNoPortalPopups"
 import { useCityProvider } from "@/providers/cityProvider"
+import { cn } from "@/lib/utils"
 import { useTenant } from "@/providers/tenantProvider"
+import { useResolvedTheme } from "@/providers/themeProvider"
 import { SidebarTrigger } from "../Sidebar/SidebarComponents"
 import { Button } from "../ui/button"
 
@@ -20,9 +22,15 @@ const HeaderProfile = () => {
   const hasInvoiceFields = !!city?.invoice_company_name
   // No popup means no sidebar, so this page needs its own way home.
   const hasNoPopups = useHasNoPortalPopups()
+  const floating = useResolvedTheme().layout?.portal_shell === "floating_sidebar"
 
   return (
-    <div className="p-4 md:p-6 border-b border-border bg-card">
+    <div
+      className={cn(
+        "p-4 md:p-6 border-border bg-card",
+        floating ? "portal-floating-bar" : "border-b",
+      )}
+    >
       {/* One row at every width: on phones the actions used to drop to a
           lonely second row and the sidebar trigger floated beside the
           two-line title. The trigger and actions now align with the title
