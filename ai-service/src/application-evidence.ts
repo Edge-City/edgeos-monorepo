@@ -69,9 +69,21 @@ const question = z
   .refine((q) =>
     q.value === null ? !q.evidence : q.evidence.trim().length > 0,
   )
+const briefPart = z.strictObject({
+  text: z.string().min(1).max(2048).refine((s) => !!s.trim()),
+  evidence_ids: z.array(z.string()),
+})
+const citedPart = briefPart.refine((p) => p.evidence_ids.length > 0).nullable()
+const brief = z.strictObject({
+  who: citedPart,
+  plans: citedPart,
+  done: citedPart,
+  missing: briefPart.nullable(),
+})
 const report = z
   .strictObject({
     version: z.literal(version),
+    brief: brief.nullish(),
     project,
     checks: z.strictObject({
       relevance: z.null(),
@@ -95,6 +107,21 @@ const report = z
       new Set(r.questions.map((q) => q.question)).size === 20 &&
       (r.state !== "Needs review" ||
         r.questions.every((q) => q.value === null)),
+  )
+  .refine(
+    (r) =>
+      !r.brief ||
+      Object.values(r.brief).every(
+        (p) =>
+          !p ||
+          p.evidence_ids.every(
+            (id) =>
+              id === "form" ||
+              (id === "project" && r.project.status !== "unknown") ||
+              (/^source:[1-3]$/.test(id) &&
+                Number(id.slice(7)) <= r.sources.length),
+          ),
+      ),
   )
 
 function applicationRevision(a: z.infer<typeof application>) {

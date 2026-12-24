@@ -238,6 +238,48 @@ it("returns null for missing or expired reports but not for publisher errors", a
   }
 })
 
+const withSources = {
+  ...original,
+  checks: { ...original.checks, examined: 2 },
+  sources: ["one", "two"].map((label) => ({
+    label,
+    url: `https://example.org/${label}`,
+    note: "",
+  })),
+}
+const brief = {
+  who: { text: "Runs Needle Works.", evidence_ids: ["project", "source:2"] },
+  plans: { text: original.lead, evidence_ids: ["form"] },
+  done: null,
+  missing: { text: "No dates.", evidence_ids: [] },
+}
+
+it.each([null, brief])("passes through a nullable cited brief: %j", async (value) => {
+  const body = { ...withSources, brief: value }
+  publisher.mockResolvedValueOnce(Response.json(body))
+  expect(await (await get()).json()).toEqual({ ...body, overall })
+})
+
+it.each(["other", "source:3", "project"])("rejects unresolved citation %s", async (id) => {
+  const project = id === "project"
+    ? {
+        name: "Needle Works",
+        status: "unknown",
+        description: "",
+        source: "",
+        url: "",
+        quote: "",
+        question: "Who runs it?",
+      }
+    : original.project
+  publisher.mockResolvedValueOnce(Response.json({
+    ...withSources,
+    project,
+    brief: { ...brief, who: { ...brief.who, evidence_ids: [id] } },
+  }))
+  expect((await get()).status).toBe(502)
+})
+
 it("does not accept malformed, expired or misbound evidence", async () => {
   for (const bad of [
     { created: Date.now() + 60_000 },

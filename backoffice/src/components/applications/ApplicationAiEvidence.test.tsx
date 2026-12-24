@@ -1,16 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { render, screen, waitFor } from "@testing-library/react"
+import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 import type { ReactNode } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-import {
-  ApplicationAiEvidence,
-  type EvidenceReport,
-  followUps,
-  formatOverall,
-  formatScore,
-  safeHttpUrl,
-} from "@/components/applications/ApplicationAiEvidence"
+import { ApplicationAiEvidence } from "./ApplicationAiEvidence"
+import { type EvidenceReport, followUps, safeHttpUrl } from "./applicationAiEvidenceModel"
+import { formatScore } from "./ApplicationAiEvidenceView"
 
 vi.mock("@/hooks/useAuth", () => ({
   default: () => ({ user: { id: "user-1" } }),
@@ -76,17 +71,7 @@ describe("helpers", () => {
   it("treats 0 as a score and null as unknown", () => {
     expect(formatScore(0)).toBe("0/10")
     expect(formatScore(7.5)).toBe("7.5/10")
-    expect(formatScore(null)).toBe("Unknown")
-  })
-
-  it("always shows overall with its coverage", () => {
-    const base = { question_count: 20, min_scored: 5 }
-    expect(formatOverall({ ...base, score: 6.8, scored_count: 12 })).toBe(
-      "6.8/10 from 12 of 20 questions",
-    )
-    expect(formatOverall({ ...base, score: null, scored_count: 2 })).toBe(
-      "Unknown from 2 of 20 questions",
-    )
+    expect(formatScore(null)).toBe("Not rated")
   })
 
   it("only links http(s)", () => {
@@ -112,16 +97,56 @@ describe("helpers", () => {
 })
 
 describe("ApplicationAiEvidence", () => {
-  it("renders exactly what the report says, as plain text with safe links", async () => {
+  it("resolves brief citations without treating a link or form answer as verification", async () => {
+    fetchMock.mockReturnValue(ok({
+      ...report,
+      project: { ...report.project, status: "verified", url: "https://example.org/project" },
+      brief: {
+        who: { text: "Runs the ferry.", evidence_ids: ["project"] },
+        plans: { text: "Bring tools.", evidence_ids: ["form"] },
+        done: { text: "Hosted a workshop.", evidence_ids: ["source:1"] },
+        missing: { text: "No dates.", evidence_ids: [] },
+      },
+    }))
+    renderPanel()
+    expect(await screen.findByText("Runs the ferry.")).toBeInTheDocument()
+    expect(screen.getByText("Bring tools.")).toBeInTheDocument()
+    expect(screen.getByText("Hosted a workshop.")).toBeInTheDocument()
+    expect(screen.getByText("No dates.")).toBeInTheDocument()
+    expect(screen.getByRole("link", { name: /Thimble Ferry · Verified/ })).toHaveAttribute("href", "https://example.org/project")
+    expect(screen.getByRole("link", { name: "About page" })).toHaveAttribute("href", "https://example.org/about")
+    expect(screen.getByText("Application answers").closest("a")).toBeNull()
+    expect(screen.getAllByText("Unverified")).toHaveLength(2)
+    expect(screen.queryByText(report.lead)).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: /Show questions/ }))
+    expect(screen.getByText(report.lead)).toBeInTheDocument()
+    expect(screen.getByText(report.read)).toBeInTheDocument()
+  })
+
+  it("keeps legacy context distinct from plans and discloses questions and sources on demand", async () => {
     fetchMock.mockReturnValue(ok(report))
     renderPanel()
 
-    expect(await screen.findByText("Practical offer?")).toBeInTheDocument()
+    expect(await screen.findByText("Who they are")).toBeInTheDocument()
+    expect(screen.getByText(report.lead)).toBeInTheDocument()
+    expect(screen.getByText(report.read)).toBeInTheDocument()
+    expect(screen.queryByText(/What they want/)).toBeNull()
+    expect(screen.getByText(report.state)).toBeInTheDocument()
+    expect(screen.getByText(report.notice)).toBeInTheDocument()
+    expect(screen.getByText("Thimble Ferry · Self-reported").closest("a")).toBeNull()
+    expect(screen.getByText("Unverified")).toBeInTheDocument()
+    expect(screen.queryByText("Practical offer?")).toBeNull()
+    expect(screen.queryByText(/Expires/)).toBeNull()
+    const toggle = screen.getByRole("button", { name: /AI score: 7.5 out of 10.*from 2 of 3 questions/ })
+    expect(toggle).toHaveAttribute("aria-expanded", "false")
+    fireEvent.click(toggle)
+    expect(toggle).toHaveAttribute("aria-expanded", "true")
+    expect(screen.getByText(/Generated .*Expires/)).toBeInTheDocument()
+    expect(screen.getByText("Practical offer?")).toBeInTheDocument()
     expect(screen.getByText("0/10")).toBeInTheDocument()
     expect(screen.getByText("7.5/10")).toBeInTheDocument()
-    expect(screen.getByText("Unknown")).toBeInTheDocument()
-    expect(screen.getByText("7.5/10 from 2 of 3 questions")).toBeInTheDocument()
-    expect(screen.getByText("Self-reported")).toBeInTheDocument()
+    expect(screen.getByText("Not rated")).toBeInTheDocument()
+    expect(screen.queryByText("Verified")).toBeNull()
     expect(screen.queryByText(/checked/i)).toBeNull()
     expect(screen.getByText("<b>We run clinics.</b>")).toBeInTheDocument()
     expect(screen.getByText("Offers nothing yet.")).toBeInTheDocument()
@@ -132,6 +157,8 @@ describe("ApplicationAiEvidence", () => {
     expect(link).toHaveAttribute("rel", "noopener noreferrer")
     expect(screen.queryByRole("link", { name: "Bad link" })).toBeNull()
     expect(screen.getByText("Bad link")).toBeInTheDocument()
+    fireEvent.click(toggle)
+    expect(screen.queryByText("Practical offer?")).toBeNull()
 
     const [url, init] = fetchMock.mock.calls[0]
     expect(url).toBe("/api/ai/applications/app/evidence?popup_id=pop")
@@ -159,10 +186,11 @@ describe("ApplicationAiEvidence", () => {
     )
     renderPanel()
     expect(
-      await screen.findByText("Unknown from 2 of 3 questions"),
+      await screen.findByRole("button", { name: /not enough information.*from 2 of 3 questions/ }),
     ).toBeInTheDocument()
     expect(screen.queryByText("Verified")).toBeNull()
-    expect(screen.getAllByText("Unknown").length).toBeGreaterThan(0)
+    expect(screen.getByText(/Thimble Ferry · Unknown/)).toBeInTheDocument()
+    expect(screen.queryByText("Who they are")).toBeNull()
   })
 
   it("aborts the request on unmount and does not reuse an earlier report on reopen", async () => {
@@ -183,13 +211,13 @@ describe("ApplicationAiEvidence", () => {
 
     fetchMock.mockReturnValueOnce(ok(report))
     const second = renderPanel(client)
-    await screen.findByText("Practical offer?")
+    await screen.findByText(report.lead)
     second.unmount()
 
     fetchMock.mockReturnValueOnce(new Promise(() => {}))
     renderPanel(client)
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3))
-    expect(screen.queryByText("Practical offer?")).toBeNull()
+    expect(screen.queryByText(report.lead)).toBeNull()
     expect(screen.getByText("Loading…")).toBeInTheDocument()
   })
 
