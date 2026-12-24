@@ -169,7 +169,7 @@ export function buildTextureBackground(
     }
     case "topographic": {
       const size = Math.round(160 * mult)
-      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 160 160"><g fill="none" stroke="${safeTint}" stroke-width="1"><path d="M0 32 C40 12, 80 52, 120 28 C140 16, 150 24, 160 32"/><path d="M0 72 C36 50, 76 92, 118 68 C140 55, 152 64, 160 72"/><path d="M0 116 C44 96, 84 136, 126 112 C142 102, 152 108, 160 116"/><path d="M0 152 C42 134, 86 164, 128 144 C144 138, 152 146, 160 152"/></g></svg>`
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 160 160"><g fill="none" stroke="${safeTint}" stroke-width="1"><path d="M0 20 C26 -4, 54 -4, 80 20 S134 44, 160 20"/><path d="M0 60 C26 80, 54 80, 80 60 S134 40, 160 60"/><path d="M0 100 C26 76, 54 76, 80 100 S134 124, 160 100"/><path d="M0 140 C26 160, 54 160, 80 140 S134 120, 160 140"/></g></svg>`
       return {
         backgroundImage: encodeSvgDataUri(svg),
         backgroundSize: `${size}px ${size}px`,

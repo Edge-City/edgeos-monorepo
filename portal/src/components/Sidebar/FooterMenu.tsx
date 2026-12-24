@@ -96,7 +96,7 @@ const FooterMenu = () => {
               }
             >
               <Github className="size-4" />
-              <span className="ml-3 text-xs font-semibold group-data-[collapsible=icon]:hidden">
+              <span className="text-sm font-medium group-data-[collapsible=icon]:hidden">
                 EdgeOS
               </span>
               <div className="ml-auto flex items-center gap-1 group-data-[collapsible=icon]:hidden">
