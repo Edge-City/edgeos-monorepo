@@ -51,7 +51,7 @@ const HeaderProfile = () => {
           <SidebarTrigger className="mt-0.5 shrink-0 md:mt-0 xl:hidden" />
         )}
         <div className="min-w-0 flex-1">
-          <h1 className="text-2xl font-bold text-foreground">
+          <h1 className="text-xl font-bold text-foreground md:text-2xl">
             {t("profile.my_profile")}
           </h1>
           <p className="text-muted-foreground">
