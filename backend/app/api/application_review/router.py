@@ -1,4 +1,5 @@
 import uuid
+from typing import TYPE_CHECKING
 
 from fastapi import APIRouter, HTTPException, status
 from sqlmodel import select
@@ -27,6 +28,9 @@ from app.core.dependencies.users import (
     TenantSession,
 )
 from app.services.email_helpers import send_application_status_email
+
+if TYPE_CHECKING:
+    from app.api.application.models import Applications
 
 router = APIRouter(prefix="/applications", tags=["application-reviews"])
 
@@ -121,11 +125,53 @@ def list_reviews(
     )
 
 
+def _vote_error(
+    db: TenantSession, application: "Applications", current_user: CurrentOperator
+) -> HTTPException | None:
+    """Both endpoints require CurrentOperator; check the application-specific rules."""
+    from app.api.application.schemas import ApplicationStatus
+    from app.api.popup_reviewer.crud import popup_reviewers_crud
+    from app.api.sales_flow.crud import sales_flows_crud
+    from app.api.sales_flow.schemas import SalesFlowReviewersMode
+
+    if application.status == ApplicationStatus.DRAFT.value:
+        return HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Cannot review a draft application. The applicant must submit it first.",
+        )
+
+    if not _vote_tenant_id(application, current_user):
+        return HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="User has no tenant assigned",
+        )
+
+    flow = sales_flows_crud.get(db, application.sales_flow_id)
+    if flow and flow.reviewers_mode == SalesFlowReviewersMode.override:
+        reviewers = popup_reviewers_crud.resolve_for_flow(
+            db, application.popup_id, application.sales_flow_id
+        )
+        if not any(r.user_id == current_user.id for r in reviewers):
+            return HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You are not a reviewer for this sales flow",
+            )
+    return None
+
+
+def _vote_tenant_id(
+    application: "Applications", current_user: CurrentOperator
+) -> uuid.UUID | None:
+    if current_user.role == UserRole.SUPERADMIN:
+        return application.tenant_id
+    return current_user.tenant_id
+
+
 @router.get("/{application_id}/reviews/summary", response_model=ReviewSummary)
 def get_review_summary(
     application_id: uuid.UUID,
     db: TenantSession,
-    _: CurrentOperator,
+    current_user: CurrentOperator,
 ) -> ReviewSummary:
     """Get a summary of reviews for an application."""
     from app.api.application.crud import applications_crud
@@ -158,6 +204,7 @@ def get_review_summary(
         )
 
     return ReviewSummary(
+        can_vote=_vote_error(db, application, current_user) is None,
         total_reviews=len(reviews),
         strong_yes_count=counts[ReviewDecision.STRONG_YES],
         yes_count=counts[ReviewDecision.YES],
@@ -185,7 +232,6 @@ def submit_review(
     After submitting, the application status is recalculated based on the approval strategy.
     """
     from app.api.application.crud import applications_crud
-    from app.api.application.schemas import ApplicationStatus
     from app.services.approval.calculator import approval_calculator
 
     # Verify application exists
@@ -196,42 +242,10 @@ def submit_review(
             detail="Application not found",
         )
 
-    # Prevent reviewing draft applications - they must be submitted first
-    if application.status == ApplicationStatus.DRAFT.value:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Cannot review a draft application. The applicant must submit it first.",
-        )
-
-    # Get tenant_id
-    tenant_id = current_user.tenant_id
-    if current_user.role == UserRole.SUPERADMIN:
-        tenant_id = application.tenant_id
-
-    if not tenant_id:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="User has no tenant assigned",
-        )
-
-    # Override-tier exclusivity (risk-001): if the application's flow has
-    # switched to its own reviewer list, only reviewers on THAT list may
-    # vote. Inherit-mode flows keep today's behavior — any operator can
-    # vote (G1).
-    from app.api.popup_reviewer.crud import popup_reviewers_crud
-    from app.api.sales_flow.crud import sales_flows_crud
-    from app.api.sales_flow.schemas import SalesFlowReviewersMode
-
-    flow = sales_flows_crud.get(db, application.sales_flow_id)
-    if flow and flow.reviewers_mode == SalesFlowReviewersMode.override:
-        flow_reviewers = popup_reviewers_crud.resolve_for_flow(
-            db, application.popup_id, application.sales_flow_id
-        )
-        if current_user.id not in {r.user_id for r in flow_reviewers}:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="You are not a reviewer for this sales flow",
-            )
+    if error := _vote_error(db, application, current_user):
+        raise error
+    tenant_id = _vote_tenant_id(application, current_user)
+    assert tenant_id is not None
 
     # Create or update the review
     review = application_reviews_crud.upsert_review(
