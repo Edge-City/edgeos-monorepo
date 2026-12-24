@@ -314,8 +314,8 @@ const HumanForm = ({
                 </p>
               </div>
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                <div className="space-y-1.5">
-                  <Label htmlFor="first_name">
+                <div className="space-y-2">
+                  <Label className="flex" htmlFor="first_name">
                     {t("form.first_name")}
                     <span className="ml-1 text-destructive" aria-hidden="true">
                       *
@@ -335,8 +335,8 @@ const HumanForm = ({
                     }
                   />
                 </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="last_name">
+                <div className="space-y-2">
+                  <Label className="flex" htmlFor="last_name">
                     {t("form.last_name")}
                     <span className="ml-1 text-destructive" aria-hidden="true">
                       *
@@ -371,8 +371,10 @@ const HumanForm = ({
                 </h3>
               </div>
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                <div className="space-y-1.5">
-                  <Label htmlFor="telegram">{t("form.telegram")}</Label>
+                <div className="space-y-2">
+                  <Label className="flex" htmlFor="telegram">
+                    {t("form.telegram")}
+                  </Label>
                   <Input
                     id="telegram"
                     autoComplete="off"
@@ -415,8 +417,8 @@ const HumanForm = ({
                     }}
                   />
                   {showGenderSpecify && (
-                    <div className="space-y-1.5">
-                      <Label htmlFor="gender_specify">
+                    <div className="space-y-2">
+                      <Label className="flex" htmlFor="gender_specify">
                         {t("form.gender_specify")}
                       </Label>
                       <Input
@@ -454,8 +456,8 @@ const HumanForm = ({
                     })
                   }
                 />
-                <div className="space-y-1.5">
-                  <Label htmlFor="residence">
+                <div className="space-y-2">
+                  <Label className="flex" htmlFor="residence">
                     {profileFieldLabel("residence")}
                   </Label>
                   <Input
