@@ -242,7 +242,7 @@ def test_unzoned_eighteenth_birthday_cannot_clear_without_guardian(
 
 def test_export_dates_consent_and_duplicate_headers():
     def parse(data):
-        return smartwaiver.read_csv(BytesIO(data))[0]
+        return smartwaiver.read_csv(BytesIO(data)).rows[0]
 
     assert (
         parse(EXPORT.replace(b"1992,2,29", b"1991,2,29")).issue
@@ -281,6 +281,71 @@ def test_export_dates_consent_and_duplicate_headers():
     assert (
         parse(EXPORT.replace(b"2025/03/04 01:00:00", now)).issue == "invalid_signed_at"
     )
+
+
+@pytest.mark.parametrize("fault", ["os._exit(1)", "signal.pause()"])
+def test_checker_failure_only_skips_affected_original(
+    fault, client, db, tenant_a, archive_bucket, admin_token_tenant_a, monkeypatch
+):
+    # Inject a worker death or hang on one input, leaving real parsing and
+    # subprocess supervision in place for both adjacent valid files.
+    faulty = smartwaiver._PDF_CHECK.replace(
+        "    pid = os.fork()",
+        f"    if b'fault-marker' in data: {fault}\n    pid = os.fork()",
+    )
+    monkeypatch.setattr(smartwaiver, "_PDF_CHECK", faulty)
+    monkeypatch.setattr(smartwaiver, "_PDF_TIMEOUT", 1.0)
+    popup = _popup(db, tenant_a)
+    url = f"{BASE}/{popup.id}/legacy"
+    third = EXPORT.splitlines()[-1].replace(b"id_2", b"id_3")
+    first, last = _pdf("First"), _pdf("Last")
+    result = _import(
+        client,
+        url,
+        _auth(admin_token_tenant_a),
+        EXPORT + third + b"\n",
+        files=[
+            ("pdfs", ("id_1-A.pdf", first)),
+            ("pdfs", ("id_2.pdf", b"%PDF-1.7\nfault-marker\n%%EOF")),
+            ("pdfs", ("id_3.pdf", last)),
+        ],
+    )
+    assert result.is_success
+    assert result.json()["pdf_issues"] == [{"file": 2, "issue": "invalid_pdf"}]
+    assert result.json()["pdfs_linked"] == 2
+    assert set(archive_bucket.objects.values()) == {first, last}
+
+
+def test_unavailable_pdf_parser_is_not_reported_as_bad_evidence(monkeypatch):
+    monkeypatch.setattr(smartwaiver, "_PDF_CHECK", "raise SystemExit(2)")
+    with pytest.raises(HTTPException) as error:
+        list(smartwaiver.read_pdfs([("one.pdf", BytesIO(_pdf()))], None, {"one"}))
+    assert error.value.status_code == 503
+
+
+def test_photo_warning_reports_only_unknown_header_and_not_answers(
+    client, db, tenant_a, admin_token_tenant_a
+):
+    popup = _popup(db, tenant_a)
+    url = f"{BASE}/{popup.id}/legacy/import?dry_run=true"
+
+    def preview(header):
+        data = ALIAS_CSV.replace(b"Photo_Consent", header).replace(
+            b"TRUE", b"private-answer"
+        )
+        return client.post(
+            url,
+            headers=_auth(admin_token_tenant_a),
+            files={"participant_csv": ("export.csv", data)},
+        ).json()
+
+    absent = preview(b"Other question")
+    assert absent["photo_consent_warning"] == "No photo consent column was recognized."
+    unexpected = preview(b"May we photograph attendees? " + b"x" * 500)
+    warning = unexpected["photo_consent_warning"]
+    assert "not read" in warning and "May we photograph attendees?" in warning
+    assert len(warning) < 400 and "private-answer" not in json.dumps(unexpected)
+    assert unexpected["imported"] == 1
 
 
 def test_exact_pdf_name_wins_and_ambiguous_suffix_never_links():
@@ -340,6 +405,7 @@ def test_family_reimport_pdf_backfill_hash_and_audited_download(
             "pending_verification": 0,
             "pdfs_missing": 0,
             "pdfs_not_in_csv": 0,
+            "photo_consent_warning": None,
             "rows": [
                 {"row": 2, "outcome": "duplicate", "issue": None},
                 {"row": 3, "outcome": "duplicate", "issue": None},
@@ -694,7 +760,7 @@ def test_malformed_legacy_review_is_quarantined_per_record(
     url = f"{BASE}/{popup.id}/legacy"
     vendor_row = next(
         row
-        for row in smartwaiver.read_csv(BytesIO(VENDOR_CSV))
+        for row in smartwaiver.read_csv(BytesIO(VENDOR_CSV)).rows
         if isinstance(row, smartwaiver.ImportRow)
     )
     record_id = uuid4()

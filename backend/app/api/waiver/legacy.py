@@ -49,6 +49,7 @@ _LEGACY_STATES = get_args(LegacyState)
 
 
 class LegacyImportReport(BaseModel):
+    photo_consent_warning: str | None
     dry_run: bool
     total: int
     pending_verification: int = 0
@@ -320,8 +321,8 @@ def import_smartwaiver(
     *,
     dry_run: bool = False,
 ) -> LegacyImportReport:
-    known_ids: set[str] = set()
-    rows = read_csv(csv_file, known_ids)
+    parsed = read_csv(csv_file)
+    rows = parsed.rows
     source_ids = {row.source_id for row in rows if isinstance(row, ImportRow)}
     # Serialize imports only within this popup: family members share a PDF, and a
     # later batch must see any previously archived hash before accepting bytes.
@@ -358,6 +359,7 @@ def import_smartwaiver(
             )
 
     report = LegacyImportReport(
+        photo_consent_warning=parsed.photo_consent_warning,
         dry_run=dry_run,
         total=len(rows),
         imported=0,
@@ -421,7 +423,7 @@ def import_smartwaiver(
 
     storage = None
     uploaded_keys = set()
-    for index_or_issue in read_pdfs(pdf_files, pdf_zip, known_ids):
+    for index_or_issue in read_pdfs(pdf_files, pdf_zip, parsed.known_ids):
         if isinstance(index_or_issue, LegacyPDFIssue):
             if index_or_issue.issue == "no_participant_row":
                 report.pdfs_not_in_csv += 1

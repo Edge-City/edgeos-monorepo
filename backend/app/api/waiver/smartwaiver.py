@@ -54,7 +54,7 @@ from io import BytesIO
 try:
     for kind, limit in (
         (resource.RLIMIT_AS, 384 * 1024 * 1024),
-        (resource.RLIMIT_CPU, 3),
+        (resource.RLIMIT_CPU, 20),
         (resource.RLIMIT_FSIZE, 0),
         (resource.RLIMIT_CORE, 0),
     ):
@@ -63,12 +63,14 @@ try:
 except (ImportError, OSError, ValueError):
     sys.exit(2)
 
+os.write(0, b'R')
 while header := sys.stdin.buffer.read(4):
     data = sys.stdin.buffer.read(int.from_bytes(header, 'big'))
     pid = os.fork()
     if not pid:
+        resource.setrlimit(resource.RLIMIT_CPU, (3, 3))
         os.close(0)
-        signal.alarm(5)
+        signal.alarm(4)
         try:
             with Pdf.open(BytesIO(data), attempt_recovery=False) as document:
                 ok = (not document.is_encrypted and 1 <= len(document.pages) <= 256
@@ -78,7 +80,7 @@ while header := sys.stdin.buffer.read(4):
             os._exit(1)
     del data
     _, status = os.waitpid(pid, 0)
-    os.write(0, b'1' if status == 0 else b'0')
+    os.write(0, b'X' if os.WIFSIGNALED(status) else b'1' if status == 0 else b'0')
 """
 _SOURCE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}\Z")
 CERTIFICATION = "I certify that I am 18 years of age or older"
@@ -330,9 +332,27 @@ def _participant(values: dict[str, str], split_dob: bool) -> LegacyParticipant:
     )
 
 
-def read_csv(
-    source: BinaryIO, known_ids: set[str] | None = None
-) -> list[ImportRow | LegacyRowResult]:
+@dataclass(frozen=True, slots=True)
+class ParsedCSV:
+    rows: list[ImportRow | LegacyRowResult]
+    known_ids: set[str]
+    photo_consent_warning: str | None
+
+
+def _photo_warning(headers: list[str], recognized: int | None) -> str | None:
+    for index, header in enumerate(headers):
+        if index != recognized and "photograph" in header.casefold():
+            text = " ".join(header.split())
+            if len(text) > 320:
+                text = text[:319] + "…"
+            return f"Answers to this unrecognized column were not read: {text}"
+    if recognized is None:
+        return "No photo consent column was recognized."
+    return None
+
+
+def read_csv(source: BinaryIO) -> ParsedCSV:
+    known_ids: set[str] = set()
     data = source.read(CSV_LIMIT + 1)
     if len(data) > CSV_LIMIT:
         raise HTTPException(413, "Participant CSV is too large.")
@@ -378,13 +398,15 @@ def read_csv(
             row = reader.line_num + 1
             cells = next(reader, None)
             if cells is None:
-                return rows
+                return ParsedCSV(
+                    rows, known_ids, _photo_warning(original, columns["photo_consent"])
+                )
             if not any(cell.strip() for cell in cells):
                 continue
             if len(rows) >= ROW_LIMIT:
                 raise HTTPException(413, "Participant CSV has too many rows.")
             id_index = columns["source_waiver_id"]
-            if known_ids is not None and id_index is not None and id_index < len(cells):
+            if id_index is not None and id_index < len(cells):
                 source_id = cells[id_index].strip()
                 if _SOURCE_ID.fullmatch(source_id):
                     known_ids.add(source_id)
@@ -490,7 +512,10 @@ def _pdf_checker() -> Iterator[socket.socket]:
         raise HTTPException(503, "PDF validation is busy.")
     try:
         with ExitStack() as stack:
-            client, server = socket.socketpair()
+            try:
+                client, server = socket.socketpair()
+            except OSError:
+                raise HTTPException(503, "PDF validation is unavailable.") from None
             stack.enter_context(client)
             stack.enter_context(server)
             try:
@@ -508,6 +533,13 @@ def _pdf_checker() -> Iterator[socket.socket]:
                 raise HTTPException(503, "PDF validation is unavailable.") from None
             server.close()
             try:
+                # Distinguish a missing/broken validator from a bad input file.
+                try:
+                    client.settimeout(_PDF_TIMEOUT)
+                    if client.recv(1) != b"R":
+                        raise HTTPException(503, "PDF validation is unavailable.")
+                except OSError:
+                    raise HTTPException(503, "PDF validation is unavailable.") from None
                 yield client
             finally:
                 process.kill()
@@ -515,7 +547,10 @@ def _pdf_checker() -> Iterator[socket.socket]:
         _PDF_WORKERS.release()
 
 
-def _is_structural_pdf(checker: socket.socket, pdf: bytes, budget: float) -> bool:
+def _is_structural_pdf(
+    checker: socket.socket, pdf: bytes, budget: float
+) -> bool | None:
+    """None means this file failed and the checker must be discarded."""
     if not pdf.startswith(b"%PDF-") or not pdf[-1024:].rstrip().endswith(b"%%EOF"):
         return False
     try:
@@ -527,7 +562,7 @@ def _is_structural_pdf(checker: socket.socket, pdf: bytes, budget: float) -> boo
             return result == b"1"
     except OSError:
         pass
-    raise HTTPException(503, "PDF validation is unavailable.")
+    return None
 
 
 def _zip_mode(entry: ZipInfo) -> int:
@@ -626,6 +661,9 @@ def _validate_entries(
                 valid = len(pdf) == size and _is_structural_pdf(
                     checker, pdf, max(0.001, remaining - (monotonic() - started))
                 )
+                if valid is None:
+                    stack.close()
+                    checker = None
             except (
                 BadZipFile,
                 EOFError,
