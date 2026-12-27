@@ -1,0 +1,3 @@
+First,Middle,Last,Date of Birth,Date Completed (UTC),Waiver ID,Status,Parent/Guardian First Name,Parent/Guardian Middle Name,Parent/Guardian Last Name,Email,Title of Document,Consent to Photographing and Recording,Event Name
+Jamie,,Example,06/15/1990,2025/05/01 20:05:41,synthetic-family,Completed Online,,,,jamie@example.com,Synthetic Waiver,Yes,Synthetic Gathering
+Taylor,Lee,Example,06/15/2021,2025/05/01 20:05:41,synthetic-family,Completed Online,Jamie,Ray,Example,jamie@example.com,Synthetic Waiver,No,Synthetic Gathering

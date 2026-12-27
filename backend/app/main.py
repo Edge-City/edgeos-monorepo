@@ -1,4 +1,5 @@
 import json
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -21,9 +22,20 @@ from app.core.config import Environment, settings
 from app.core.logging import RequestContextMiddleware, configure_logging
 from app.core.rate_limit import RateLimitExceeded
 from app.core.request_limit import ConcurrencyLimitMiddleware
+from app.core.waiver_telemetry import (
+    WaiverAccessLogFilter,
+    WaiverServerErrorFilter,
+    WaiverTelemetryMiddleware,
+    drop_waiver_log,
+    drop_waiver_transaction,
+    sample_request_traces,
+    scrub_waiver_event,
+)
 from app.utils.checkout_preview import CHECKOUT_PREVIEW_TOKEN_HEADER
 
 configure_logging()
+logging.getLogger("uvicorn.access").addFilter(WaiverAccessLogFilter())
+logging.getLogger("uvicorn.error").addFilter(WaiverServerErrorFilter())
 
 
 def custom_generate_unique_id(route: APIRoute) -> str:
@@ -34,9 +46,14 @@ if settings.SENTRY_DSN and settings.ENVIRONMENT == Environment.PRODUCTION:
     sentry_sdk.init(
         dsn=str(settings.SENTRY_DSN),
         environment=settings.ENVIRONMENT.value,
-        traces_sample_rate=settings.SENTRY_TRACES_SAMPLE_RATE,
+        traces_sampler=sample_request_traces,
         enable_logs=True,
         send_default_pii=False,
+        # FastAPI's integration can attach parsed bodies even with PII disabled.
+        max_request_body_size="never",
+        before_send=scrub_waiver_event,
+        before_send_transaction=drop_waiver_transaction,
+        before_send_log=drop_waiver_log,
         integrations=[
             LoguruIntegration(
                 sentry_logs_level=LoggingLevels.INFO.value,
@@ -169,7 +186,7 @@ def handle_http_exception(
 
 
 # Middleware added last runs outermost. Request order, outside in:
-# RequestContext -> GZip -> CORS -> ConcurrencyLimit -> routes.
+# WaiverTelemetry -> RequestContext -> GZip -> CORS -> ConcurrencyLimit -> routes.
 
 # Admits MAX_CONCURRENT_REQUESTS requests at a time, so queued requests hold
 # no thread or database connection (see app.core.request_limit). Inside the
@@ -220,16 +237,17 @@ application.add_middleware(
 # or are Server-Sent Events (``text/event-stream``). Note: it does not skip by
 # content type otherwise, so already-compressed binaries (e.g. the invoice PDF
 # download) get re-gzipped — wasteful but harmless, and those endpoints are
-# rare. Added before RequestContextMiddleware so that middleware stays outermost.
+# rare. Keep compression inside the request context.
 application.add_middleware(
     GZipMiddleware,  # type: ignore[arg-type]
     minimum_size=1000,
     compresslevel=6,
 )
 
-# Outermost middleware: assigns a request_id, binds it to all logs in the
-# request, and emits one structured access line per request.
+# Bind a request_id to all logs and emit one structured access line per request.
 application.add_middleware(RequestContextMiddleware)  # type: ignore[arg-type]
+# Waiver redaction must apply before the request context can emit an access log.
+application.add_middleware(WaiverTelemetryMiddleware)
 
 
 @application.get("/health-check", tags=["utils"], include_in_schema=False)

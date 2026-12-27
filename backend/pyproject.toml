@@ -32,6 +32,7 @@ dependencies = [
     "segno>=1.6.6",
     "openpyxl>=3.1.5",
     "pillow>=12.0",
+    "pikepdf>=10.18",
 ]
 
 [dependency-groups]

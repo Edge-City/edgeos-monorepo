@@ -1,10 +1,11 @@
 """S3-compatible storage service for file uploads."""
 
+from contextlib import closing
 from typing import Protocol
 
 import boto3
 from botocore.config import Config
-from botocore.exceptions import ClientError
+from botocore.exceptions import BotoCoreError, ClientError
 
 from app.core.config import settings
 
@@ -52,7 +53,7 @@ class StorageServiceProtocol(Protocol):
 class S3CompatibleStorage:
     """S3-compatible storage service using boto3."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, private_bucket: str | None = None) -> None:
         self.client = boto3.client(
             "s3",
             endpoint_url=settings.STORAGE_ENDPOINT_URL,
@@ -61,8 +62,13 @@ class S3CompatibleStorage:
             region_name=settings.STORAGE_REGION,
             config=Config(signature_version="s3v4"),
         )
-        self.bucket = settings.STORAGE_BUCKET
-        self.public_url = settings.STORAGE_PUBLIC_URL
+        self.bucket = (
+            private_bucket if private_bucket is not None else settings.STORAGE_BUCKET
+        )
+        self.public_url = (
+            None if private_bucket is not None else settings.STORAGE_PUBLIC_URL
+        )
+        self._private = private_bucket is not None
         self.endpoint_url = settings.STORAGE_ENDPOINT_URL
 
     def generate_upload_url(
@@ -99,11 +105,28 @@ class S3CompatibleStorage:
             ContentType=content_type,
         )
 
+    def download_bytes(self, key: str, *, max_bytes: int) -> bytes:
+        """Fetch an object server-side without reading an unbounded response."""
+        if max_bytes < 0:
+            raise ValueError("Invalid storage download limit")
+        response = self.client.get_object(Bucket=self.bucket, Key=key)
+        with closing(response["Body"]) as body:
+            if response["ContentLength"] > max_bytes:
+                raise ValueError("Stored object exceeds the download limit")
+            content = body.read(max_bytes + 1)
+            if len(content) > max_bytes:
+                raise ValueError("Stored object exceeds the download limit")
+            if len(content) != response["ContentLength"]:
+                raise ValueError("Stored object length does not match response")
+            return content
+
     def get_public_url(self, key: str) -> str:
         """
         Get the public URL for a file.
         Uses STORAGE_PUBLIC_URL if set (CDN), otherwise constructs from endpoint.
         """
+        if self._private:
+            raise RuntimeError("Private storage does not expose public URLs")
         if self.public_url:
             return f"{self.public_url.rstrip('/')}/{key}"
         if self.endpoint_url:
@@ -161,6 +184,33 @@ def get_storage_service() -> S3CompatibleStorage | None:
     if not settings.storage_enabled:
         return None
     return S3CompatibleStorage()
+
+
+def get_waiver_storage() -> S3CompatibleStorage | None:
+    """Return the dedicated waiver archive, failing closed on unknown access."""
+    bucket = settings.WAIVER_STORAGE_BUCKET
+    if not settings.storage_enabled or not bucket or bucket == settings.STORAGE_BUCKET:
+        return None
+
+    storage = S3CompatibleStorage(private_bucket=bucket)
+    try:
+        try:
+            policy_status = storage.client.get_bucket_policy_status(Bucket=bucket)
+        except ClientError as exc:
+            if exc.response["Error"]["Code"] != "NoSuchBucketPolicy":
+                return None
+        else:
+            if policy_status.get("PolicyStatus", {}).get("IsPublic") is not False:
+                return None
+
+        # An ACL can still grant public read even when the bucket policy is private.
+        acl = storage.client.get_bucket_acl(Bucket=bucket)
+    except (BotoCoreError, ClientError):
+        return None
+    grants = acl.get("Grants")
+    if not grants or any(grant["Grantee"].get("Type") == "Group" for grant in grants):
+        return None
+    return storage
 
 
 # Lazy singleton instance

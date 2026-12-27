@@ -31,6 +31,11 @@ and domain policy remain in FastAPI.
 - Auth, portal/self-service, checkout, API-key, credential, and webhook
   surfaces are excluded from the dynamic catalog. Non-JSON responses are
   excluded unless they are declared supported downloads.
+- Waiver operations cannot be discovered or executed through Ask EdgeOS.
+  Generic popup creates and updates cannot set `waivers_enabled`.
+  Check-in results omit `waiver_status` and `waiver_required` at every nesting
+  level, including when a stored result is replayed. Other check-in fields
+  remain available under the usual response sanitization rules.
 - FastAPI receives the user's JWT and remains the final authorization boundary.
 - The default autonomy mode is **supervised**: reads execute automatically and
   every POST, PUT, PATCH, or DELETE requires signed UI approval.
@@ -107,6 +112,18 @@ From the repository root:
 pnpm install
 pnpm dev:ai
 ```
+
+To exercise the assistant's waiver exclusions with the actual backend schema:
+
+```bash
+spec="$(mktemp)"
+trap 'rm -f "$spec"' EXIT
+(cd backend && uv run python -c 'import json; from app.main import application; print(json.dumps(application.openapi()))') > "$spec"
+EDGEOS_TEST_OPENAPI="$spec" pnpm --dir ai-service test src/operation-catalog.test.ts
+```
+
+The regular catalog tests use synthetic fixtures. The generated-schema
+regression is skipped unless `EDGEOS_TEST_OPENAPI` points to an exported spec.
 
 The backoffice proxies `/api/ai/*` to port 3002. The public AI endpoints are
 `GET /health-check`, `POST /api/ai/chat`, the authenticated read-only

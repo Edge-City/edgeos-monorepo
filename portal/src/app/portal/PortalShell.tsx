@@ -15,6 +15,7 @@ import {
   useSidebar,
 } from "@/components/Sidebar/SidebarComponents"
 import { ThemeBackgroundLayer } from "@/components/ThemeBackgroundLayer"
+import WaiverReminder from "@/components/waivers/WaiverReminder"
 import { cn } from "@/lib/utils"
 import { useResolvedTheme } from "@/providers/themeProvider"
 import Providers from "../../components/Providers"
@@ -87,6 +88,7 @@ function PortalShellFrame({
         {shell === "top_nav" && !isCheckoutPage && <PortalTopNav />}
         {showHeader && <HeaderBar />}
         {showHeader && <ProfileCompletionReminder />}
+        {showHeader && <WaiverReminder />}
         {isCheckoutPage && (
           <CheckoutSidebarBar showOnDesktop={showCheckoutBarOnDesktop} />
         )}

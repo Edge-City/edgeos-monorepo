@@ -31,6 +31,8 @@ class EmailTemplateType(StrEnum):
     EVENT_APPROVAL_APPROVED = "event_approval_approved"
     EVENT_APPROVAL_REJECTED = "event_approval_rejected"
     CHECK_IN_PASS = "check_in_pass"
+    WAIVER_SIGNED = "waiver_signed"
+    WAIVER_REMINDER = "waiver_reminder"
 
 
 class TemplateScope(StrEnum):

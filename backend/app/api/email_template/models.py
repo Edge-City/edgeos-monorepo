@@ -47,9 +47,11 @@ class EmailTemplates(EmailTemplateBase, table=True):
             postgresql_where=text("popup_id IS NULL"),
         ),
         CheckConstraint(
-            "(template_type IN ('login_code_human') "
+            "(template_type IN ('login_code_human', 'waiver_signed', 'waiver_reminder') "
             "AND popup_id IS NULL AND sales_flow_id IS NULL) "
-            "OR (template_type NOT IN ('login_code_human') AND popup_id IS NOT NULL)",
+            "OR (template_type NOT IN "
+            "('login_code_human', 'waiver_signed', 'waiver_reminder') "
+            "AND popup_id IS NOT NULL)",
             name="ck_email_templates_scope",
         ),
     )

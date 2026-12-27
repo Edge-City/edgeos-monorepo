@@ -438,6 +438,10 @@ class EmailTemplates:
     # Check-in
     CHECK_IN_PASS = "check_in/pass.html"
 
+    # Waiver
+    WAIVER_SIGNED = "waiver/signed.html"
+    WAIVER_REMINDER = "waiver/reminder.html"
+
 
 TEMPLATE_TYPE_TO_FILE: dict[EmailTemplateType, str] = {
     EmailTemplateType.LOGIN_CODE_USER: "auth/login_code_user.html",
@@ -461,6 +465,8 @@ TEMPLATE_TYPE_TO_FILE: dict[EmailTemplateType, str] = {
     EmailTemplateType.EVENT_APPROVAL_APPROVED: "event/approval_approved.html",
     EmailTemplateType.EVENT_APPROVAL_REJECTED: "event/approval_rejected.html",
     EmailTemplateType.CHECK_IN_PASS: "check_in/pass.html",
+    EmailTemplateType.WAIVER_SIGNED: EmailTemplates.WAIVER_SIGNED,
+    EmailTemplateType.WAIVER_REMINDER: EmailTemplates.WAIVER_REMINDER,
 }
 
 
@@ -533,14 +539,14 @@ _POPUP_EVENT_VARIABLES: list[dict[str, Any]] = [
 
 TENANT_SCOPED_TEMPLATE_TYPES = {
     EmailTemplateType.LOGIN_CODE_HUMAN,
+    EmailTemplateType.WAIVER_SIGNED,
+    EmailTemplateType.WAIVER_REMINDER,
 }
 
 # LOGIN_CODE_USER is left where it was, and it does not resolve a custom
 # row under any tier: its sender (`auth/crud.py`) passes no popup, while
-# `ck_email_templates_scope` requires every non-login_code_human row to
-# have one. That predates the scope split and moving it means changing the
-# constraint and migrating rows — a separate change, not a quiet rider on
-# this one.
+# `ck_email_templates_scope` requires its rows to have a popup. That predates
+# the scope split; moving it means changing the constraint and migrating rows.
 
 # Produced by a sale, so owned by the flow that made it
 # (sdd/sales-flows-rediseno). Everything else a gathering sends — event
@@ -1793,9 +1799,56 @@ def flatten_template(template_type: EmailTemplateType) -> str:
     return template.render()
 
 
+_WAIVER_VARIABLES = [
+    {
+        "name": "tenant_name",
+        "label": "Organization",
+        "type": "string",
+        "description": "Organization that sent the email",
+        "required": True,
+        "group": "Waivers",
+    },
+    {
+        "name": "popup_name",
+        "label": "Gathering",
+        "type": "string",
+        "description": "Gathering the waiver applies to",
+        "required": True,
+        "group": "Waivers",
+    },
+    {
+        "name": "waivers_url",
+        "label": "Waivers URL",
+        "type": "string",
+        "description": "Link to the gathering's waivers in the attendee portal",
+        "required": True,
+        "group": "Waivers",
+    },
+]
+
+WAIVER_TEMPLATE_METADATA: list[dict[str, Any]] = [
+    {
+        "type": EmailTemplateType.WAIVER_SIGNED,
+        "label": "Waiver signed",
+        "description": "Confirms that a waiver was signed.",
+        "category": "Waivers",
+        "default_subject": "Waiver signed for {{ popup_name }}",
+        "variables": _WAIVER_VARIABLES,
+    },
+    {
+        "type": EmailTemplateType.WAIVER_REMINDER,
+        "label": "Waiver reminder",
+        "description": "Asks attendees to sign their waiver.",
+        "category": "Waivers",
+        "default_subject": "Sign your waiver for {{ popup_name }}",
+        "variables": _WAIVER_VARIABLES,
+    },
+]
+
+
 TEMPLATE_TYPE_METADATA: list[dict[str, Any]] = [
     {**meta, "scope": get_template_scope(meta["type"])}
-    for meta in [*AUTH_TEMPLATE_METADATA, *POPUP_TEMPLATE_METADATA]
+    for meta in [*AUTH_TEMPLATE_METADATA, *POPUP_TEMPLATE_METADATA, *WAIVER_TEMPLATE_METADATA]
 ]
 
 CUSTOMIZABLE_TEMPLATE_TYPES = {meta["type"] for meta in TEMPLATE_TYPE_METADATA}

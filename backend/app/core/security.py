@@ -167,6 +167,8 @@ class Token(BaseModel):
 class TokenPayload(BaseModel):
     sub: str
     exp: datetime
+    iat: datetime | None = None
+    scanner_session: bool = False
     token_type: str | None = None
     api_key_id: str | None = None
     # True when this payload was synthesised from an API key rather than a
@@ -311,6 +313,7 @@ def create_access_token(
     api_key_id: str | None = None,
     issued_by_app_id: uuid.UUID | None = None,
     third_party_grant_id: uuid.UUID | None = None,
+    scanner_session: bool = False,
 ) -> str:
     """Mint a signed JWT.
 
@@ -323,12 +326,10 @@ def create_access_token(
     Identifies the ThirdPartyApps row that authorized this JWT issuance.
     Omitted for portal JWTs and for legacy v1 third-party JWTs.
     """
-    if expires_delta:
-        expire = datetime.now(UTC) + expires_delta
-    else:
-        expire = datetime.now(UTC) + timedelta(
-            minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES
-        )
+    issued_at = datetime.now(UTC)
+    expire = issued_at + (
+        expires_delta or timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
+    )
 
     to_encode: dict[str, Any] = {
         "sub": str(subject),
@@ -336,6 +337,10 @@ def create_access_token(
     }
     if token_type:
         to_encode["token_type"] = token_type
+    if token_type == "user":
+        to_encode["iat"] = issued_at
+    if scanner_session:
+        to_encode["scanner_session"] = True
     if issued_via != "portal":
         to_encode["issued_via"] = issued_via
     if scopes:
@@ -389,6 +394,8 @@ def decode_access_token(token: str) -> TokenPayload:
         return TokenPayload(
             sub=payload["sub"],
             exp=payload["exp"],
+            iat=payload.get("iat"),
+            scanner_session=payload.get("scanner_session", False),
             token_type=token_type,
             issued_via=issued_via,
             scopes=raw_scopes,  # type: ignore[arg-type]

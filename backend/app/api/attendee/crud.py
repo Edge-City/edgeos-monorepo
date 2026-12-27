@@ -871,7 +871,7 @@ class AttendeesCRUD(BaseCRUD[Attendees, AttendeeCreate, AttendeeUpdate]):
         )
         return session.exec(statement).first()
 
-    def _human_accessible_attendee_ids(
+    def human_accessible_attendee_ids(
         self,
         human_id: uuid.UUID,
         popup_id: uuid.UUID,
@@ -910,7 +910,7 @@ class AttendeesCRUD(BaseCRUD[Attendees, AttendeeCreate, AttendeeUpdate]):
     ):
         """Preserve the legacy bare-Attendee popup eligibility predicate.
 
-        Portal attendee authorization must use `_human_accessible_attendee_ids`.
+        Portal attendee authorization must use `human_accessible_attendee_ids`.
         This helper remains only until task 4.2 replaces the existing popup-access
         ladder with active self-or-managed ticket grants.
         """
@@ -941,9 +941,7 @@ class AttendeesCRUD(BaseCRUD[Attendees, AttendeeCreate, AttendeeUpdate]):
         tenant_id: uuid.UUID,
     ) -> Attendees | None:
         """Return one authorized Attendee without revealing foreign rows."""
-        attendee_ids = self._human_accessible_attendee_ids(
-            human_id, popup_id, tenant_id
-        )
+        attendee_ids = self.human_accessible_attendee_ids(human_id, popup_id, tenant_id)
         statement = (
             select(Attendees)
             .where(
@@ -977,7 +975,7 @@ class AttendeesCRUD(BaseCRUD[Attendees, AttendeeCreate, AttendeeUpdate]):
 
         Returns (rows, total_count) for paginated response building.
         """
-        accessible_ids = self._human_accessible_attendee_ids(
+        accessible_ids = self.human_accessible_attendee_ids(
             human_id, popup_id, tenant_id
         )
 
@@ -1017,7 +1015,7 @@ class AttendeesCRUD(BaseCRUD[Attendees, AttendeeCreate, AttendeeUpdate]):
         per application let the second door hand out a second one
         (sdd/sales-flows-rediseno).
         """
-        accessible_ids = self._human_accessible_attendee_ids(
+        accessible_ids = self.human_accessible_attendee_ids(
             human_id, popup_id, tenant_id
         )
 
@@ -1040,7 +1038,7 @@ class AttendeesCRUD(BaseCRUD[Attendees, AttendeeCreate, AttendeeUpdate]):
         Uses the same self-or-manager compatibility predicate as portal attendee
         management so managed recipients and legacy application companions agree.
         """
-        accessible_ids = self._human_accessible_attendee_ids(
+        accessible_ids = self.human_accessible_attendee_ids(
             human_id, popup_id, tenant_id
         )
 

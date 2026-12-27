@@ -7,6 +7,7 @@ from typing import Any, ClassVar, Literal
 from pydantic import BaseModel, ConfigDict
 from pydantic import Field as PydanticField
 
+from app.api.waiver.schemas import WaiverStatus
 from app.core.filters import FilterCondition, FilterField, FilterGroup, parse_filters
 
 
@@ -42,6 +43,7 @@ class SelfCheckInTicket(BaseModel):
 class SelfCheckInOptions(BaseModel):
     popup: SelfCheckInPopup
     tickets: list[SelfCheckInTicket]
+    waiver_statuses: list[WaiverStatus] | None = None
 
 
 class SelfCheckInRequest(BaseModel):

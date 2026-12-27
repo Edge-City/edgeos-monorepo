@@ -11,9 +11,12 @@ Design: sdd/sales-flows-rediseno, `docs/sales-flows-que-mover.md` slice 4.
 """
 
 import uuid
+from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 
+import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import Engine
 from sqlmodel import Session
 
 from app.api.application.models import Applications
@@ -160,6 +163,17 @@ class TestInvitesGate:
         assert through_partner.status_code == 200, through_partner.text
 
 
+@pytest.fixture
+def checkin_db(test_engine: Engine) -> Iterator[Session]:
+    # The scheduled dispatch tests scan all tenants. Do not leave this due,
+    # unsent test ticket committed when the service-level test finishes.
+    with test_engine.connect() as connection:
+        transaction = connection.begin()
+        with Session(connection, join_transaction_mode="create_savepoint") as session:
+            yield session
+        transaction.rollback()
+
+
 class TestCheckinPassTiming:
     def test_only_the_door_whose_window_is_open_sends(
         self, db: Session, tenant_a: Tenants
@@ -243,11 +257,13 @@ class TestCheckinPassTiming:
         assert silent.id not in {flow.id for flow, _ in due}
 
     def test_a_direct_purchase_is_answered_for_by_the_default_door(
-        self, db: Session, tenant_a: Tenants
+        self, checkin_db: Session, tenant_a: Tenants
     ) -> None:
         """A ticket bought without applying names no door. The default flow
         picks it up, or nobody would and the buyer never gets a QR."""
         from app.api.attendee.crud import attendees_crud
+
+        db = checkin_db
 
         popup = _popup(db, tenant_a)
         default = _set(db, _default_flow(db, popup), checkin_pass_lead_days=14)

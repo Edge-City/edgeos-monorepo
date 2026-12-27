@@ -13,6 +13,8 @@ import {
 } from "@/client"
 import { Button } from "@/components/ui/button"
 import { Loader } from "@/components/ui/Loader"
+import WaiverCheckInNotice from "@/components/waivers/WaiverCheckInNotice"
+import { queryKeys } from "@/lib/query-keys"
 import { cn } from "@/lib/utils"
 
 function formatDate(value: string) {
@@ -113,7 +115,7 @@ export default function SelfCheckInPage() {
     useState<SelfCheckInResult | null>(null)
 
   const optionsQuery = useQuery({
-    queryKey: ["self-check-in-options", popupSlug],
+    queryKey: queryKeys.selfCheckIn.options(popupSlug),
     queryFn: () => CheckInService.getMyCheckInOptions({ popupSlug }),
   })
 
@@ -132,7 +134,7 @@ export default function SelfCheckInPage() {
     onSuccess: (result) => {
       setCheckedInTicket(result)
       queryClient.invalidateQueries({
-        queryKey: ["self-check-in-options", popupSlug],
+        queryKey: queryKeys.selfCheckIn.options(popupSlug),
       })
     },
   })
@@ -179,6 +181,10 @@ export default function SelfCheckInPage() {
         </div>
       ) : (
         <div className="space-y-4">
+          <WaiverCheckInNotice
+            popupSlug={popupSlug}
+            statuses={optionsQuery.data.waiver_statuses ?? []}
+          />
           {tickets.map((ticket) => (
             <TicketCard
               key={ticket.attendee_product_id}

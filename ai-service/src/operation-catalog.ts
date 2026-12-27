@@ -160,6 +160,7 @@ const EXCLUDED_TAGS = new Set([
   "publishable-keys",
   "third-party-apps",
   "third-party-discovery",
+  "waivers",
 ])
 const EXCLUDED_PATH_PARTS = [
   "/webhook",
@@ -172,6 +173,33 @@ const EXCLUDED_PATH_PARTS = [
   "/api-keys",
   "/publishable-key",
 ]
+
+const WAIVER_PATH = /\/waivers(?:\/|$)/
+
+function isPopupWrite(method: HttpMethod, path: string) {
+  return (
+    (method === "POST" && path === "/api/v1/popups") ||
+    (method === "PATCH" && path === "/api/v1/popups/{popup_id}")
+  )
+}
+
+function assertPopupWaiverWriteAllowed(
+  operation: CatalogOperation,
+  body: unknown,
+) {
+  if (
+    isPopupWrite(operation.method, operation.path) &&
+    body !== null &&
+    typeof body === "object" &&
+    Object.hasOwn(body, "waivers_enabled")
+  ) {
+    throw new EdgeOSApiError(
+      "Change waiver collection in the backoffice, not through the assistant.",
+      403,
+    )
+  }
+}
+
 const GATHERING_TAGS = new Set([
   "application-reviews",
   "applications",
@@ -496,10 +524,15 @@ export function sanitize(value: unknown, key?: string): unknown {
   }
   if (typeof value === "object" && value !== null) {
     return Object.fromEntries(
-      Object.entries(value).map(([childKey, childValue]) => [
-        childKey,
-        sanitize(childValue, childKey),
-      ]),
+      Object.entries(value)
+        .filter(
+          ([childKey]) =>
+            childKey !== "waiver_status" && childKey !== "waiver_required",
+        )
+        .map(([childKey, childValue]) => [
+          childKey,
+          sanitize(childValue, childKey),
+        ]),
     )
   }
   return value
@@ -925,6 +958,13 @@ export class EdgeOSOperationCatalog {
             catalogOperation.result.mediaTypes,
           )
         }
+        if (isPopupWrite(method, path) && catalogOperation.requestBody) {
+          const schema = catalogOperation.requestBody.schema
+          delete schema.properties?.waivers_enabled
+          schema.required = schema.required?.filter(
+            (field) => field !== "waivers_enabled",
+          )
+        }
         catalogOperation.sideEffects = sideEffectsFor(catalogOperation)
         operations.set(catalogOperation.operationId, catalogOperation)
       }
@@ -940,6 +980,7 @@ export class EdgeOSOperationCatalog {
     method: HttpMethod,
   ) {
     if (!path.startsWith("/api/v1/") || operation.deprecated) return false
+    if (WAIVER_PATH.test(path)) return false
     if (path.endsWith("/my")) return false
     if (EXCLUDED_PATH_PARTS.some((part) => path.includes(part))) return false
     if ((operation.tags ?? []).some((tag) => EXCLUDED_TAGS.has(tag)))
@@ -1002,7 +1043,7 @@ export class EdgeOSOperationCatalog {
   async get(operationId: string) {
     await this.ensureLoaded()
     const operation = this.operations.get(operationId)
-    if (!operation) {
+    if (!operation || WAIVER_PATH.test(operation.path)) {
       throw new EdgeOSApiError(
         "The requested API operation is not available to the assistant",
         404,
@@ -1100,6 +1141,7 @@ export class EdgeOSOperationCatalog {
     abortSignal?: AbortSignal,
   ): Promise<OperationPreview> {
     const operation = await this.get(operationId)
+    assertPopupWaiverWriteAllowed(operation, args.body)
     if (operation.method === "GET") {
       throw new EdgeOSApiError("Reads do not require an approval preview", 400)
     }
@@ -1177,6 +1219,7 @@ export class EdgeOSOperationCatalog {
     options: { toolCallId?: string; abortSignal?: AbortSignal } = {},
   ) {
     const operation = await this.get(operationId)
+    assertPopupWaiverWriteAllowed(operation, args.body)
     if (operation.result.kind === "download") {
       return this.prepareDownload(operation, context, args, options.abortSignal)
     }
@@ -1250,7 +1293,8 @@ export class EdgeOSOperationCatalog {
       fingerprint,
       options.abortSignal,
     )
-    if (claim.state === "completed") return claim.result
+    // Results stored by older service versions may contain fields we now omit.
+    if (claim.state === "completed") return sanitize(claim.result)
     if (claim.state === "pending") {
       throw new EdgeOSApiError(
         "This approved operation is already running or its outcome is unclear. Verify the current state before proposing another write.",
