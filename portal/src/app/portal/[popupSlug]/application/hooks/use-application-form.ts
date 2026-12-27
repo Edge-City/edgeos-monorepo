@@ -230,7 +230,8 @@ export function useApplicationForm(
     const requiredFields = Object.entries(allFields).filter(
       ([name, f]) => f.required && !fieldsReplacedByCustomSection.has(name),
     )
-    if (requiredFields.length === 0) return 100
+    // Nothing required means nothing to track: no bar at all.
+    if (requiredFields.length === 0) return null
 
     const total = requiredFields.length
     let filled = 0

@@ -9,6 +9,7 @@ import type { ApplicationPortalPublic, PopupPublic } from "@/client"
 import { ApplicationsService } from "@/client"
 import { withCheckoutLocale } from "@/helpers/checkout"
 import { useApplicationFee } from "@/hooks/useApplicationFee"
+import useAuth from "@/hooks/useAuth"
 import { navigateBrowser } from "@/lib/browser-navigation"
 import { splitForCreate, splitForUpdate } from "@/lib/form-data-splitter"
 import { trackGAApplicationEvent } from "@/lib/google-analytics"
@@ -95,6 +96,7 @@ export function useSubmitApplication({
   const router = useRouter()
   const queryClient = useQueryClient()
   const { updateApplication } = useApplication()
+  const { user } = useAuth()
   const { createOrResume, isPending: isFeePaymentPending } = useApplicationFee()
 
   const [statusBtn, setStatusBtn] = useState({
@@ -128,16 +130,23 @@ export function useSubmitApplication({
         })
       }
 
-      return ApplicationsService.createMyApplication({
-        requestBody: splitForCreate({
-          values,
-          popupId: popup.id,
-          status,
-          schema,
-          referralId,
-          salesFlowId,
-        }),
+      const requestBody = splitForCreate({
+        values,
+        popupId: popup.id,
+        status,
+        schema,
+        referralId,
+        salesFlowId,
       })
+      // Creation writes both names back to My Profile, even when the flow
+      // doesn't ask for them. Don't replace existing names with empty strings.
+      if (!schema.base_fields.first_name && user?.first_name) {
+        requestBody.first_name = user.first_name
+      }
+      if (!schema.base_fields.last_name && user?.last_name) {
+        requestBody.last_name = user.last_name
+      }
+      return ApplicationsService.createMyApplication({ requestBody })
     },
     onSuccess: (result) => {
       updateApplication(result)

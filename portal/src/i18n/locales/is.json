@@ -217,6 +217,8 @@
     "gender_prefer_not": "Vil ekki segja"
   },
   "application": {
+    "draft_account": "Þú ert skráð inn sem {{email}}. Viltu skrá þig inn á reikninginn sem þú notaðir til að vista þessi drög?",
+    "stay": "Vera áfram",
     "unavailable": "Umsókn ekki í boði",
     "unavailable_description": "Umsóknarformið fyrir þennan viðburð er ekki enn stillt.",
     "step_of": "Skref {{current}} af {{total}}",
@@ -702,6 +704,8 @@
   },
   "profile": {
     "my_profile": "Prófíllinn minn",
+    "sign_out": "Skrá út",
+    "sign_out_title": "Skrá út úr EdgeOS?",
     "header_subtitle": "Upplýsingarnar þínar og saga þín hjá {{tenant}}",
     "invoices": "Reikningar",
     "edit_profile": "Breyta prófíl",

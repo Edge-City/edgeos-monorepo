@@ -234,6 +234,8 @@
     "gender_prefer_not": "Prefiero no decir"
   },
   "application": {
+    "draft_account": "Has iniciado sesión como {{email}}. ¿Quieres iniciar sesión con la cuenta que usaste para guardar este borrador?",
+    "stay": "Quedarme",
     "unavailable": "Aplicación no disponible",
     "unavailable_description": "El formulario de aplicación para este evento aún no está configurado.",
     "step_of": "Paso {{current}} de {{total}}",
@@ -841,6 +843,8 @@
   },
   "profile": {
     "my_profile": "Mi Perfil",
+    "sign_out": "Cerrar sesión",
+    "sign_out_title": "¿Cerrar sesión en EdgeOS?",
     "header_subtitle": "Tus datos y tu historia en {{tenant}}",
     "invoices": "Facturas",
     "edit_profile": "Editar perfil",

@@ -19,6 +19,8 @@ import { isPopupEnded } from "@/lib/popup-status"
 import { useApplication } from "@/providers/applicationProvider"
 import { useCityProvider } from "@/providers/cityProvider"
 import { useFileUpload } from "../events/lib/useFileUpload"
+import { ApplicationProfile } from "./components/application-profile"
+import { DraftAccountCheck } from "./components/draft-account-check"
 import { DynamicApplicationForm } from "./components/dynamic-application-form"
 import { ExistingApplicationCard } from "./components/existing-application-card"
 import { FormHeader } from "./components/form-header"
@@ -71,6 +73,14 @@ function useFormInitData(application: ApplicationPortalPublic | null) {
 }
 
 export default function FormPage() {
+  return (
+    <DraftAccountCheck>
+      <ApplicationPage />
+    </DraftAccountCheck>
+  )
+}
+
+function ApplicationPage() {
   const { t } = useTranslation()
   const { getCity } = useCityProvider()
   const { getRelevantApplication } = useApplication()
@@ -251,6 +261,7 @@ export default function FormPage() {
       <div className="space-y-8">
         <FormHeader />
         <SectionSeparator />
+        <ApplicationProfile schema={schema} />
       </div>
       <FileUploadProvider value={uploadFile}>
         <DynamicApplicationForm
