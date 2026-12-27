@@ -99,6 +99,16 @@ Generate the approval secret with:
 openssl rand -base64 32
 ```
 
+### Optional application evidence
+
+Set these on the AI service only, then enable AI evidence for the gathering:
+
+- `APPLICATION_EVIDENCE_TENANT_ID` and `APPLICATION_EVIDENCE_POPUP_ID`: the exact organization and gathering UUIDs.
+- `APPLICATION_EVIDENCE_ORIGIN`: the trusted publisher’s HTTPS origin, without a trailing slash. Local development (`NODE_ENV=development`) also supports HTTP on `127.0.0.1`.
+- `APPLICATION_EVIDENCE_SECRET`: a shared random key encoded as 64 lowercase hex characters, kept in the service secret store. Use different keys for staging and production.
+
+Each lookup checks reviewer access with the backend before signing a GET for the current application revision. The publisher receives neither the staff token nor the form text. Reports expire within seven days. Unset the configuration or turn off the gathering flag to disable reads.
+
 ## Development
 
 From the repository root:

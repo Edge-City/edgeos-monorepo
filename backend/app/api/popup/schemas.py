@@ -422,6 +422,10 @@ class PopupBase(SQLModel):
         default=CalendarAccess.public,
         sa_column=Column(String, nullable=False, server_default="public"),
     )
+    application_ai_evidence_enabled: bool = Field(
+        default=False,
+        sa_column=Column(Boolean, nullable=False, server_default="false"),
+    )
     self_check_in_enabled: bool = Field(
         default=False,
         sa_column=Column(Boolean, nullable=False, server_default="false"),
@@ -580,6 +584,7 @@ class PopupCreate(SQLModel):
     contribution_description: str | None = None
     application_layout: ApplicationLayout = ApplicationLayout.single_page
     calendar_access: CalendarAccess = CalendarAccess.public
+    application_ai_evidence_enabled: bool = False
     self_check_in_enabled: bool = False
     show_attendee_directory: bool = False
     badges_enabled: bool = False
@@ -723,6 +728,7 @@ class PopupUpdate(SQLModel):
     contribution_description: str | None = None
     application_layout: ApplicationLayout | None = None
     calendar_access: CalendarAccess | None = None
+    application_ai_evidence_enabled: bool = False
     self_check_in_enabled: bool | None = None
     show_attendee_directory: bool | None = None
     directory_fields: list[dict] | None = None

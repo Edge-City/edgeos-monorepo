@@ -27,6 +27,7 @@ import {
   type ScholarshipDecisionRequest,
 } from "@/client"
 import { ApplicationAccessSources } from "@/components/applications/ApplicationAccessSources"
+import { ApplicationAiEvidence } from "@/components/applications/ApplicationAiEvidence"
 import { ApplicationCommentThread } from "@/components/applications/ApplicationCommentThread"
 import { ApplicationRelatedRecords } from "@/components/applications/ApplicationRelatedRecords"
 import { StatusBadge } from "@/components/Common/StatusBadge"
@@ -1067,6 +1068,10 @@ export function ApplicationDetail({
   )
   const showGrantCredit = isAdmin && application.status === "accepted"
   const showComments = application.status !== "draft" && isOperatorOrAbove
+  const showAiEvidence =
+    application.status !== "draft" &&
+    isOperatorOrAbove &&
+    popup?.application_ai_evidence_enabled === true
   const hasTools = showScholarship || showGrantCredit || showComments
   const hasSidebar = canReview || Boolean(hasReviews) || hasTools
 
@@ -1233,6 +1238,13 @@ export function ApplicationDetail({
               ))}
             </InlineSection>
           </>
+        )}
+
+        {showAiEvidence && (
+          <ApplicationAiEvidence
+            applicationId={application.id}
+            popupId={application.popup_id}
+          />
         )}
 
         <Separator />

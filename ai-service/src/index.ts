@@ -14,6 +14,7 @@ import {
 } from "ai"
 import { Hono } from "hono"
 import { bodyLimit } from "hono/body-limit"
+import { registerApplicationEvidence } from "./application-evidence.js"
 import { loadConfig } from "./config.js"
 import {
   approvalSecretForContext,
@@ -142,6 +143,8 @@ function operationIdFromToolInput(input: unknown) {
   const operationId = (input as { operationId?: unknown }).operationId
   return typeof operationId === "string" ? operationId : undefined
 }
+
+registerApplicationEvidence(app, config.backendUrl)
 
 app.get("/health-check", (c) => c.json({ status: "ok" }))
 
