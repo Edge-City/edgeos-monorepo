@@ -72,6 +72,20 @@
     "withdrawn": "Resume Application",
     "buy_tickets": "Buy Tickets"
   },
+  "consent": {
+    "title": "[PLACEHOLDER] Welcome to {{tenant}}",
+    "description": "[PLACEHOLDER] Please review and accept the terms to continue.",
+    "terms_label": "[PLACEHOLDER] Accept the {{tenant}} terms",
+    "terms_link": "[PLACEHOLDER] Read the terms (opens in a new tab)",
+    "updates_label": "[PLACEHOLDER] Send me {{tenant}} updates by email",
+    "updates_hint": "[PLACEHOLDER] Optional.",
+    "continue": "Accept and continue",
+    "saving": "[PLACEHOLDER] Saving…",
+    "sign_out": "Sign out",
+    "error_stale": "[PLACEHOLDER] The terms were updated while this page was open. Please review and accept them again.",
+    "error_reauth": "[PLACEHOLDER] Please sign in again to continue.",
+    "error_generic": "[PLACEHOLDER] Something went wrong saving your choice. Please try again."
+  },
   "portal": {
     "complete_profile_title": "Complete your profile",
     "complete_profile_reminder": "Add your first and last name to fill in the basics.",

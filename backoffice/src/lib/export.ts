@@ -67,7 +67,11 @@ export function exportToCsv<T extends Record<string, unknown>>(
       .join(","),
   )
 
-  const csv = [header, ...rows].join("\n")
+  downloadCsv(filename, [header, ...rows].join("\n"))
+}
+
+/** Downloads ready-made CSV text (e.g. a server-generated export). */
+export function downloadCsv(filename: string, csv: string) {
   const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" })
   const url = URL.createObjectURL(blob)
   const link = document.createElement("a")
