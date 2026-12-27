@@ -399,6 +399,13 @@ logs also omit query strings for `/api/v1/waivers` and its descendants.
 
 #### SmartWaiver archive
 
+Each worker accepts one import outside the normal request queue. Concurrent
+imports on that worker return 429. Uploads time out after 180 seconds. Allow
+temporary disk for the upload and up to 256 MiB of validated originals per
+worker. With custom concurrency settings, reserve at least
+`MAX_CONCURRENT_REQUESTS + 3` threads and `2 × MAX_CONCURRENT_REQUESTS + 3`
+connections in each pool including overflow. Defaults already cover this.
+
 Import a Participant CSV and either original PDFs named by waiver ID or a ZIP
 of those PDFs. The CSV limit is 5,000,000 bytes and 20,000 rows. The PDF
 limits are 24 MiB each, 2,000 files, and 256 MiB total. ZIPs also have a 256
@@ -426,6 +433,10 @@ the original or a backup.
 Confirming or manually matching an attendee records identity only. An admin
 must review whether the original applies to that attendee and gathering, then
 approve coverage separately with `POST /api/v1/waivers/{popup_id}/legacy/{record_id}/coverage`.
+Submit the reviewed `approval_revision` as `expected_approval_revision`.
+If the attendee could have been under 18 when signing, the imported record
+must name a guardian. A filename that matches multiple CSV IDs is ambiguous,
+even if one matches the whole stem.
 The API verifies the archive seal and bytes and audits the approval. Rejection
 or changing the matched attendee clears coverage. A forced re-sign invalidates
 older approvals, and a document signed before the latest cutoff cannot be

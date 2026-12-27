@@ -56,6 +56,7 @@ export type ConflictCode =
   | "draft_changed"
   | "resign_unchanged"
   | "review_changed"
+  | "guardian_required"
   | "dob_attempts_exhausted"
   | "grant_expired"
 

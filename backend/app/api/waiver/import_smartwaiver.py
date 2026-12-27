@@ -54,6 +54,8 @@ def main() -> None:
                 raise HTTPException(
                     403, "Select an active admin for this organization."
                 )
+            db.expunge(popup)
+            db.rollback()
             csv_file = stack.enter_context(args.participant_csv.open("rb"))
             files = [
                 (path.name, stack.enter_context(path.open("rb"))) for path in args.pdf

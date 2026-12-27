@@ -4483,6 +4483,7 @@ export type LandingMode = 'portal' | 'checkout';
 
 export type LegacyApproval = {
     expected_attendee_id: string;
+    expected_approval_revision: string;
     expected_archive_sha256: string;
     expected_cutoff_version_id: (string | null);
 };

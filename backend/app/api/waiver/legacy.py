@@ -4,6 +4,7 @@ from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from hashlib import sha256
+from tempfile import TemporaryFile
 from typing import BinaryIO, Literal, get_args
 from uuid import UUID
 
@@ -33,6 +34,7 @@ from app.api.waiver.smartwaiver import (
     LegacyParticipant,
     LegacyPDFIssue,
     LegacyRowResult,
+    ParsedCSV,
     normalized_name,
     read_csv,
     read_pdfs,
@@ -110,6 +112,7 @@ class LegacyAttendeeResult(BaseModel):
 
 class LegacyApproval(WaiverInput):
     expected_attendee_id: UUID
+    expected_approval_revision: UUID
     expected_archive_sha256: Sha256
     expected_cutoff_version_id: UUID | None
 
@@ -322,6 +325,40 @@ def import_smartwaiver(
     dry_run: bool = False,
 ) -> LegacyImportReport:
     parsed = read_csv(csv_file)
+    # Finish validation before acquiring a connection or the popup import lock.
+    # Replay validated originals from disk, not a batch-sized list of bytes.
+    with TemporaryFile() as spool:
+        entries: list[LegacyPDFIssue | tuple[int, str, int]] = []
+        for item in read_pdfs(pdf_files, pdf_zip, parsed.known_ids):
+            if isinstance(item, LegacyPDFIssue):
+                entries.append(item)
+            else:
+                index, source_id, pdf = item
+                entries.append((index, source_id, spool.write(pdf)))
+        spool.seek(0)
+        return _apply_import(
+            db,
+            popup,
+            actor,
+            parsed,
+            entries,
+            spool,
+            csv_only=not pdf_files and pdf_zip is None,
+            dry_run=dry_run,
+        )
+
+
+def _apply_import(
+    db: Session,
+    popup: Popups,
+    actor: crud.WaiverActor,
+    parsed: ParsedCSV,
+    entries: list[LegacyPDFIssue | tuple[int, str, int]],
+    spool: BinaryIO,
+    *,
+    csv_only: bool,
+    dry_run: bool,
+) -> LegacyImportReport:
     rows = parsed.rows
     source_ids = {row.source_id for row in rows if isinstance(row, ImportRow)}
     # Serialize imports only within this popup: family members share a PDF, and a
@@ -423,14 +460,15 @@ def import_smartwaiver(
 
     storage = None
     uploaded_keys = set()
-    for index_or_issue in read_pdfs(pdf_files, pdf_zip, parsed.known_ids):
+    for index_or_issue in entries:
         if isinstance(index_or_issue, LegacyPDFIssue):
             if index_or_issue.issue == "no_participant_row":
                 report.pdfs_not_in_csv += 1
             else:
                 report.pdf_issues.append(index_or_issue)
             continue
-        index, source_id, pdf = index_or_issue
+        index, source_id, size = index_or_issue
+        pdf = spool.read(size)
         records = by_source[source_id]
         digest = sha256(pdf).hexdigest()
         sealed = [record for record in records if _has_archive_link(record)]
@@ -478,7 +516,7 @@ def import_smartwaiver(
 
     for records in by_source.values():
         # Add participants from a later CSV to the already archived original.
-        if not pdf_files and pdf_zip is None:
+        if csv_only:
             originals = {
                 (record.original_pdf_object_key, record.original_pdf_sha256)
                 for record in records
@@ -822,6 +860,7 @@ def verify_legacy_coverage(
         record.status != "legacy"
         or record.matched_at is None
         or record.matched_attendee_id != body.expected_attendee_id
+        or record.approval_revision != body.expected_approval_revision
         or record.original_pdf_sha256 != body.expected_archive_sha256
         or boundary.version_id != body.expected_cutoff_version_id
         or _lock_attendee(db, popup, body.expected_attendee_id) is None
@@ -851,16 +890,14 @@ def verify_legacy_coverage(
         )
     _read_original(record, review.participant)
     cutoff = boundary.published_at
-    earliest, latest = signing_bounds(
+    earliest, _ = signing_bounds(
         review.participant.signed_at, review.participant.unzoned_waiver_date
     )
     dob = review.participant.date_of_birth
-    if not review.participant.guardian_name and crud.age_on(
-        dob, earliest.date()
-    ) < 18 <= crud.age_on(dob, latest.date()):
+    if not review.participant.guardian_name and crud.age_on(dob, earliest.date()) < 18:
         raise waiver_conflict(
-            "review_changed",
-            "The signing time could fall before the attendee’s 18th birthday. No guardian is recorded.",
+            "guardian_required",
+            "The attendee may have been under 18 at signing. No guardian is recorded.",
         )
     if cutoff is not None and earliest < cutoff:
         raise waiver_conflict(

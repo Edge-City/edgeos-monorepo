@@ -439,6 +439,7 @@ function RecordCard({
     expected_attendee_id: string
     expected_archive_sha256: string
     expected_cutoff_version_id: string | null
+    expected_approval_revision: string
     attendeeName: string
   } | null>(null)
   const person = record.participant
@@ -524,6 +525,12 @@ function RecordCard({
       setApproveOpen(false)
       setChecked(false)
       setReview(null)
+      if (conflictCode(error) === "guardian_required") {
+        showErrorToast(
+          "Coverage requires a guardian. The attendee may have been under 18 at signing, and no guardian is recorded.",
+        )
+        return
+      }
       if (conflictCode(error) === "review_changed") {
         showErrorToast(
           "This record changed while you were reviewing. Review it again.",
@@ -724,6 +731,7 @@ function RecordCard({
                   setReview({
                     expected_attendee_id: record.matched_attendee_id,
                     expected_archive_sha256: record.original_pdf_sha256,
+                    expected_approval_revision: record.approval_revision,
                     expected_cutoff_version_id:
                       record.current_cutoff_version_id ?? null,
                     attendeeName:

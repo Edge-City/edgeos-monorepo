@@ -439,13 +439,13 @@ def _pdf_id(name: str, known: set[str]) -> str | None:
     if path.suffix.lower() != ".pdf":
         return None
     stem = path.stem
-    if stem in known:
-        return stem
     matches = [
         stem[i + 1 :]
         for i in range(max(0, len(stem) - 129), len(stem))
         if stem[i] == "_" and stem[i + 1 :] in known
     ]
+    if stem in known:
+        matches.append(stem)
     if len(matches) > 1:
         return ""  # Ambiguous, distinct from an invalid filename.
     if matches:
