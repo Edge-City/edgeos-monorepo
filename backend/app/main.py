@@ -204,6 +204,7 @@ application.add_middleware(
     ConcurrencyLimitMiddleware,  # type: ignore[arg-type]
     limit=settings.MAX_CONCURRENT_REQUESTS,
     exempt_paths=frozenset({"/health-check"}),
+    import_path=settings.API_V1_STR + "/waivers/{popup_id}/legacy/import",
 )
 
 # Outside the request limit: preflights are answered here without waiting

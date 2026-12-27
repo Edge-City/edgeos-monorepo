@@ -1,3 +1,4 @@
+import asyncio
 import csv
 import io
 from collections.abc import AsyncIterator, Callable
@@ -957,6 +958,21 @@ async def remind_waiver_attendee(
     )
 
 
+_IMPORT_UPLOAD_SECONDS = 180
+
+
+def _authorize_import(
+    db: Session, write_db: Session, tenant_id: UUID, popup_id: UUID
+) -> Popups:
+    popup = crud.get_popup(db, tenant_id, popup_id=popup_id, enabled=False)
+    # Release both the tenant lookup and the JWT dependency's transaction.
+    # The write session starts a fresh transaction only after PDF validation.
+    db.expunge(popup)
+    db.rollback()
+    write_db.rollback()
+    return popup
+
+
 class _ImportBodyTooLarge(MultiPartException):
     pass
 
@@ -1004,8 +1020,9 @@ async def import_legacy_waivers(
     write_db: SessionDep,
     dry_run: bool = False,
 ) -> legacy.LegacyImportReport:
+    actor = _actor(request, user_id=user.id)
     popup = await run_in_threadpool(
-        crud.get_popup, db, tenant_id, popup_id=popup_id, enabled=False
+        _authorize_import, db, write_db, tenant_id, popup_id
     )
     content_type = request.headers.get("content-type", "").partition(";")[0]
     if content_type.strip().lower() != "multipart/form-data":
@@ -1017,7 +1034,12 @@ async def import_legacy_waivers(
         max_fields=0,
     )
     try:
-        form = await parser.parse()
+        async with asyncio.timeout(_IMPORT_UPLOAD_SECONDS):
+            form = await parser.parse()
+    except TimeoutError:
+        for file in parser._files_to_close_on_error:
+            file.close()
+        raise HTTPException(408, "The waiver upload timed out.") from None
     except _ImportBodyTooLarge as exc:
         raise HTTPException(413, exc.message) from None
     except (MultiPartException, MultipartParseError, ClientDisconnect):
@@ -1047,7 +1069,7 @@ async def import_legacy_waivers(
             legacy.import_smartwaiver,
             write_db,
             popup,
-            _actor(request, user_id=user.id),
+            actor,
             csv_file.file,
             files,
             archive.file if archive else None,

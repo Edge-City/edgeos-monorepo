@@ -1,3 +1,4 @@
+import asyncio
 import json
 import stat
 import sys
@@ -9,6 +10,7 @@ from struct import pack_into
 from uuid import UUID, uuid4
 from zipfile import ZipFile, ZipInfo
 
+import httpx
 import pytest
 from fastapi import HTTPException
 from pydantic import SecretStr
@@ -97,9 +99,56 @@ def _list(client, url, auth, **params):
     return response.json()
 
 
+def test_slow_import_does_not_block_ordinary_traffic(
+    client, db, tenant_a, admin_token_tenant_a, monkeypatch
+):
+    popup = _popup(db, tenant_a)
+    base = f"{BASE}/{popup.id}"
+    url = f"{base}/legacy/import"
+    headers = _auth(admin_token_tenant_a)
+
+    async def run():
+        started, release = asyncio.Event(), asyncio.Event()
+
+        async def upload():
+            started.set()
+            await release.wait()
+            yield b"--test--\r\n"
+
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=client.app),
+            base_url="http://testserver",
+            headers=headers,
+        ) as api:
+            def submit():
+                return api.post(
+                    url,
+                    headers={"Content-Type": "multipart/form-data; boundary=test"},
+                    content=upload(),
+                )
+
+            first = asyncio.create_task(submit())
+            try:
+                await asyncio.wait_for(started.wait(), timeout=5)
+                ordinary = await asyncio.wait_for(api.get(f"{base}/config"), timeout=5)
+                assert ordinary.status_code == 200
+                busy = await asyncio.wait_for(api.post(url), timeout=5)
+                assert busy.status_code == 429
+            finally:
+                release.set()
+                await first
+            release.clear()
+            monkeypatch.setattr("app.api.waiver.router._IMPORT_UPLOAD_SECONDS", 0.05)
+            assert (await asyncio.wait_for(submit(), timeout=5)).status_code == 408
+            assert (await api.post(url)).status_code == 415
+
+    asyncio.run(run())
+
+
 def _approval_body(record):
     return {
         "expected_attendee_id": record["matched_attendee_id"],
+        "expected_approval_revision": record["approval_revision"],
         "expected_archive_sha256": record["original_pdf_sha256"],
         "expected_cutoff_version_id": record["current_cutoff_version_id"],
     }
@@ -212,8 +261,9 @@ def test_split_export_preview_interrupt_retry_and_approval(
 
 
 @pytest.mark.usefixtures("archive_bucket")
-def test_unzoned_eighteenth_birthday_cannot_clear_without_guardian(
-    client, db, tenant_a, admin_token_tenant_a
+@pytest.mark.parametrize("birth", [b"2007,3,4", b"2015,3,4"])
+def test_possible_or_known_minor_cannot_clear_without_guardian(
+    client, db, tenant_a, admin_token_tenant_a, birth
 ):
     popup = _popup(db, tenant_a)
     attendee = _attendee(db, popup, name="Import Test", email="test@example.com")
@@ -224,7 +274,7 @@ def test_unzoned_eighteenth_birthday_cannot_clear_without_guardian(
         client,
         url,
         admin,
-        EXPORT.replace(b"1992,2,29", b"2007,3,4"),
+        EXPORT.replace(b"1992,2,29", birth),
         [("pdfs", ("id_1-A.pdf", _pdf()))],
     )
     assert result.json()["pdfs_linked"] == 1
@@ -236,7 +286,8 @@ def test_unzoned_eighteenth_birthday_cannot_clear_without_guardian(
     approval = client.post(
         f"{target}/coverage", headers=admin, json=_approval_body(match.json())
     )
-    assert approval.status_code == 409 and "18th birthday" in approval.text
+    assert approval.status_code == 409
+    assert approval.json()["detail"]["code"] == "guardian_required"
     assert _roster(client, popup, admin, status="legacy")["total"] == 0
 
 
@@ -348,7 +399,7 @@ def test_photo_warning_reports_only_unknown_header_and_not_answers(
     assert unexpected["imported"] == 1
 
 
-def test_exact_pdf_name_wins_and_ambiguous_suffix_never_links():
+def test_ambiguous_exact_or_suffix_pdf_never_links():
     entries = [
         (name, BytesIO(_pdf()))
         for name in (
@@ -358,9 +409,9 @@ def test_exact_pdf_name_wins_and_ambiguous_suffix_never_links():
             "Jane_1-A.pdf",
         )
     ]
-    exact, *issues = smartwaiver.read_pdfs(entries, None, {"id_1-A", "1-A"})
-    assert exact[1] == "id_1-A"
+    issues = smartwaiver.read_pdfs(entries, None, {"id_1-A", "1-A"})
     assert [item.issue for item in issues] == [
+        "ambiguous_pdf",
         "ambiguous_pdf",
         "duplicate_pdf",
         "duplicate_pdf",
@@ -584,9 +635,9 @@ def test_proposals_never_clear_and_confirm_reject_manual_change_roster(
     timestamp = verified.json()["coverage_verified_at"]
     assert timestamp
     assert (
-        client.post(coverage_url, headers=admin, json=approval).json()[
-            "coverage_verified_at"
-        ]
+        client.post(
+            coverage_url, headers=admin, json=_approval_body(verified.json())
+        ).json()["coverage_verified_at"]
         == timestamp
     )
     assert _roster(client, popup, admin, status="legacy")["total"] == 1
@@ -694,6 +745,9 @@ def test_stale_review_cannot_remove_a_new_approval_for_the_same_attendee(
     current = approve(rejected.json())
     assert current["matched_attendee_id"] == first["matched_attendee_id"]
     assert current["approval_revision"] != first["approval_revision"]
+    _assert_review_changed(
+        client.post(f"{record_url}/coverage", headers=admin, json=_approval_body(first))
+    )
     assert _roster(client, popup, admin, status="legacy")["total"] == 1
     match_url = f"{record_url}/match"
     stale_match = _match_body(first, other.id)
@@ -1156,12 +1210,17 @@ def test_legacy_archive_seal_rejects_substituted_link_and_provenance(
     assert second.archive_hmac != original_seal  # Family shares bytes, not a seal.
     # Tenant writes cannot change a matched row. Simulate damaged review
     # metadata here while leaving the archive and match otherwise verifiable.
+    def current_approval():
+        return _approval_body(match.json()) | {
+            "expected_approval_revision": str(first.approval_revision)
+        }
+
     original_proposals = first.proposals
     first.proposals = {"attendee_id": "not-a-proposal-list"}
     db.commit()
     _assert_evidence_unverifiable(
         client.post(
-            f"{record_url}/coverage", headers=admin, json=_approval_body(match.json())
+            f"{record_url}/coverage", headers=admin, json=current_approval()
         )
     )
     first.proposals = original_proposals
@@ -1170,7 +1229,7 @@ def test_legacy_archive_seal_rejects_substituted_link_and_provenance(
     assert client.get(f"{record_url}/pdf", headers=operator).status_code == 503
     assert (
         client.post(
-            f"{record_url}/coverage", headers=admin, json=_approval_body(match.json())
+            f"{record_url}/coverage", headers=admin, json=current_approval()
         ).status_code
         == 503
     )
@@ -1189,7 +1248,7 @@ def test_legacy_archive_seal_rejects_substituted_link_and_provenance(
     db.commit()
     _assert_review_changed(
         client.post(
-            f"{record_url}/coverage", headers=admin, json=_approval_body(match.json())
+            f"{record_url}/coverage", headers=admin, json=current_approval()
         )
     )
     assert client.get(f"{record_url}/pdf", headers=operator).status_code == 503

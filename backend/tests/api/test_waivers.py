@@ -919,6 +919,49 @@ def test_roster_tracks_admission_status_and_resign_cutoff(
     assert _roster(client, popup, admin, required=True, status="signed")["total"] == 1
 
 
+def test_pdf_preserves_multilingual_marks_and_escapes_unsupported_glyphs():
+    now = datetime.now(UTC)
+    name = "Łódź Đặng Αθήνα Москва 中文 한국어"
+    version = WaiverTemplateVersion(
+        published_at=now,
+        content={
+            "title": "Sample",
+            "photo_prompt": "かな \U0001f989",
+            "settings": {"photo_consent_enabled": True},
+        },
+    )
+    signature = WaiverSignature(
+        created_at=now,
+        esign_consent_at=now,
+        signature_kind="typed",
+        signature_data=name,
+    )
+    participant = WaiverSignatureParticipant(
+        attendee_id=uuid4(), legal_name=name, role="self", photo_consent=True
+    )
+    with pikepdf.open(BytesIO(create_pdf(version, signature, [participant]))) as pdf:
+        page = pdf.pages[0]
+        fonts = list(page.Resources.Font.values())
+        embedded = [
+            font for font in fonts
+            if font.Subtype == "/TrueType" and "/FontFile2" in font.FontDescriptor
+        ]
+        for face in ("DejaVuSans", "DejaVuSans-Bold"):
+            font = next(f for f in embedded if str(f.BaseFont).endswith("+" + face))
+            cmap = font.ToUnicode.read_bytes()
+            for char in "ŁĐặΑМ":
+                assert f"<{ord(char):04X}>".encode() in cmap
+        marks = [
+            bytes(operands[0])
+            for operands, op in pikepdf.parse_content_stream(page)
+            if str(op) == "Tj"
+        ]
+        assert any(b"[U+1F989]" in mark for mark in marks)
+        assert "かな".encode("utf-16-be") in marks
+        for word in ("中文", "한국어"):
+            assert marks.count(word.encode("utf-16-be")) >= 3
+
+
 @pytest.mark.parametrize("prompt", [None, "Photo terms. " * 900], ids=["absent", "long"])
 def test_pdf_photo_answers_stay_with_prompt(prompt):
     now = datetime.now(UTC)
@@ -1175,6 +1218,7 @@ def test_identity_match_without_coverage_remains_missing(
         headers=admin,
         json={
             "expected_attendee_id": str(attendee.id),
+            "expected_approval_revision": str(record.approval_revision),
             "expected_archive_sha256": "0" * 64,
             "expected_cutoff_version_id": None,
         },

@@ -10,10 +10,13 @@ pools (sized in config against this limit) can never run dry.
 """
 
 import time
+from threading import Lock
 from weakref import WeakKeyDictionary
 
 import anyio
 from anyio.lowlevel import current_token
+from starlette.responses import JSONResponse
+from starlette.routing import compile_path
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app.core.logging import record_queue_wait
@@ -28,11 +31,17 @@ class ConcurrencyLimitMiddleware:
     """
 
     def __init__(
-        self, app: ASGIApp, limit: int, exempt_paths: frozenset[str] = frozenset()
+        self,
+        app: ASGIApp,
+        limit: int,
+        exempt_paths: frozenset[str] = frozenset(),
+        import_path: str | None = None,
     ) -> None:
         self.app = app
         self.limit = limit
         self.exempt_paths = exempt_paths
+        self._import_path = compile_path(import_path)[0] if import_path else None
+        self._import_slot = Lock()
         # One semaphore per event loop (tests run several loops in one process).
         self._semaphores: WeakKeyDictionary[object, anyio.Semaphore] = (
             WeakKeyDictionary()
@@ -48,6 +57,24 @@ class ConcurrencyLimitMiddleware:
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http" or scope["path"].rstrip("/") in self.exempt_paths:
             await self.app(scope, receive, send)
+            return
+        if (
+            self._import_path
+            and scope["method"] == "POST"
+            and self._import_path.fullmatch(scope["path"])
+        ):
+            if not self._import_slot.acquire(blocking=False):
+                response = JSONResponse(
+                    {"detail": "A waiver import is running. Try again later."},
+                    status_code=429,
+                    headers={"Retry-After": "30"},
+                )
+                await response(scope, receive, send)
+                return
+            try:
+                await self.app(scope, receive, send)
+            finally:
+                self._import_slot.release()
             return
         queued_at = time.perf_counter()
         async with self._semaphore():

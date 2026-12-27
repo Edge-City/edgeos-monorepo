@@ -21563,6 +21563,11 @@ export const LegacyApprovalSchema = {
             format: 'uuid',
             title: 'Expected Attendee Id'
         },
+        expected_approval_revision: {
+            type: 'string',
+            format: 'uuid',
+            title: 'Expected Approval Revision'
+        },
         expected_archive_sha256: {
             type: 'string',
             pattern: '^[a-f0-9]{64}$',
@@ -21583,7 +21588,7 @@ export const LegacyApprovalSchema = {
     },
     additionalProperties: false,
     type: 'object',
-    required: ['expected_attendee_id', 'expected_archive_sha256', 'expected_cutoff_version_id'],
+    required: ['expected_attendee_id', 'expected_approval_revision', 'expected_archive_sha256', 'expected_cutoff_version_id'],
     title: 'LegacyApproval'
 } as const;
 

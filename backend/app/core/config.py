@@ -123,11 +123,13 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def _check_concurrency_budget(self) -> Self:
         limit = self.MAX_CONCURRENT_REQUESTS
-        if self.THREADPOOL_MAX_WORKERS < limit + 2:
+        # One separately admitted waiver import uses one thread and at most
+        # one connection in each pool during authentication, none during upload.
+        if self.THREADPOOL_MAX_WORKERS < limit + 3:
             raise ValueError(
-                "THREADPOOL_MAX_WORKERS must be at least MAX_CONCURRENT_REQUESTS + 2"
+                "THREADPOOL_MAX_WORKERS must be at least MAX_CONCURRENT_REQUESTS + 3"
             )
-        connections = 2 * limit + 2
+        connections = 2 * limit + 3
         pools = {
             "DB": self.DB_POOL_SIZE + self.DB_MAX_OVERFLOW,
             "TENANT_DB": self.TENANT_DB_POOL_SIZE + self.TENANT_DB_MAX_OVERFLOW,
@@ -136,7 +138,7 @@ class Settings(BaseSettings):
             if size < connections:
                 raise ValueError(
                     f"{name}_POOL_SIZE + {name}_MAX_OVERFLOW must be at least "
-                    f"2 x MAX_CONCURRENT_REQUESTS + 2 ({connections})"
+                    f"2 x MAX_CONCURRENT_REQUESTS + 3 ({connections})"
                 )
         return self
 

@@ -55,16 +55,14 @@ it("explains why an unverifiable signature has no PDF and keeps Void available",
   expect(
     screen.queryByRole("button", { name: /View PDF|Download PDF/ }),
   ).toBeNull()
-  expect(screen.queryByText(/still being prepared/)).toBeNull()
   expect(screen.getByRole("button", { name: "Void" })).toBeEnabled()
 })
 
-it("keeps PDF actions disabled while a verified PDF is being prepared", async () => {
+it("lets staff retry a deferred PDF for a verified signature", async () => {
   renderDrawer()
   fireEvent.click(await screen.findByRole("button", { name: /\bValid\b/ }))
-  expect(await screen.findByText(/still being prepared/)).toBeVisible()
-  expect(screen.getByRole("button", { name: "View PDF" })).toBeDisabled()
-  expect(screen.getByRole("button", { name: "Download PDF" })).toBeDisabled()
+  expect(await screen.findByRole("button", { name: "View PDF" })).toBeEnabled()
+  expect(screen.getByRole("button", { name: "Download PDF" })).toBeEnabled()
 })
 
 it("labels each history row using its evidence state, not PDF readiness or void date", async () => {

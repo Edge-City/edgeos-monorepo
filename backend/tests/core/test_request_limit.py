@@ -126,6 +126,8 @@ def test_exempt_path_skips_the_queue() -> None:
     [
         {"MAX_CONCURRENT_REQUESTS": 20},  # threads and pools too small for it
         {"THREADPOOL_MAX_WORKERS": 2},
+        {"MAX_CONCURRENT_REQUESTS": 1, "THREADPOOL_MAX_WORKERS": 3},
+        {"MAX_CONCURRENT_REQUESTS": 1, "DB_POOL_SIZE": 4, "DB_MAX_OVERFLOW": 0},
         {"DB_POOL_SIZE": 1, "DB_MAX_OVERFLOW": 0},
         {"TENANT_DB_POOL_SIZE": 1, "TENANT_DB_MAX_OVERFLOW": 0},
     ],

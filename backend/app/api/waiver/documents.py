@@ -5,12 +5,17 @@ from __future__ import annotations
 import base64
 from datetime import UTC, datetime
 from io import BytesIO
+from itertools import groupby
+from pathlib import Path
 from typing import TYPE_CHECKING
+from unicodedata import normalize
 from xml.sax.saxutils import escape
 
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.cidfonts import UnicodeCIDFont
 from reportlab.pdfbase.pdfdoc import (
     PDFArray,
     PDFDictionary,
@@ -18,6 +23,7 @@ from reportlab.pdfbase.pdfdoc import (
     PDFStream,
     PDFString,
 )
+from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen.canvas import Canvas
 from reportlab.platypus import Image, Paragraph, SimpleDocTemplate
 
@@ -31,9 +37,54 @@ if TYPE_CHECKING:
     )
 
 
+_FONT_DIR = Path(__file__).with_name("fonts")
+_REGULAR = TTFont("DejaVuSans", str(_FONT_DIR / "DejaVuSans.ttf"))
+_BOLD = TTFont("DejaVuSans-Bold", str(_FONT_DIR / "DejaVuSans-Bold.ttf"))
+pdfmetrics.registerFont(_REGULAR)
+pdfmetrics.registerFont(_BOLD)
+pdfmetrics.registerFontFamily("DejaVuSans", normal="DejaVuSans", bold="DejaVuSans-Bold")
+
+# The standard PDF Asian character collections use UCS-2. Restrict each to
+# its supported repertoire rather than assuming every Han glyph exists.
+_CJK = (
+    ("gbk", "STSong-Light"),
+    ("shift_jis", "HeiseiKakuGo-W5"),
+    ("cp949", "HYSMyeongJo-Medium"),
+    ("big5", "MSung-Light"),
+)
+for _, _name in _CJK:
+    pdfmetrics.registerFont(UnicodeCIDFont(_name))
+
+
+def _font_run(char: str) -> str:
+    code = ord(char)
+    if char == "\n" or (
+        code <= 0xFFFF
+        and _REGULAR.face.charToGlyph.get(code)
+        and _BOLD.face.charToGlyph.get(code)
+    ):
+        return "base"
+    if 0x3000 <= code <= 0xFFEF:
+        for encoding, name in _CJK:
+            try:
+                char.encode(encoding)
+            except UnicodeEncodeError:
+                continue
+            return name
+    return "escape"
+
+
 def _markup(text: str) -> str:
-    """Treat authored text as plain text; preserve hard line breaks."""
-    return escape(text).replace("\r\n", "\n").replace("\r", "\n").replace("\n", "<br/>")
+    """Render plain text without silently substituting a missing-glyph box."""
+    text = normalize("NFC", text.replace("\r\n", "\n").replace("\r", "\n"))
+    parts = []
+    for font, chars in groupby(text, _font_run):
+        if font == "escape":
+            parts.extend(f"[U+{ord(c):04X}]" for c in chars)
+            continue
+        run = escape("".join(chars)).replace("\n", "<br/>")
+        parts.append(run if font == "base" else f'<font name="{font}">{run}</font>')
+    return "".join(parts)
 
 
 def _timestamp(value: datetime) -> str:
@@ -89,6 +140,9 @@ def create_pdf(
         output, pagesize=A4, title="Signed waiver", pageCompression=1
     )
     styles = getSampleStyleSheet()
+    styles["BodyText"].fontName = "DejaVuSans"
+    for heading_name in ("Title", "Heading1", "Heading2"):
+        styles[heading_name].fontName = "DejaVuSans-Bold"
     notice_style = ParagraphStyle(
         "CounselReview", parent=styles["Heading2"], textColor=colors.HexColor("#9B1C1C")
     )
@@ -149,7 +203,7 @@ def create_pdf(
         answer_style = ParagraphStyle(
             "PhotoAnswer",
             parent=styles["BodyText"],
-            fontName="Helvetica-Bold",
+            fontName="DejaVuSans-Bold",
             leftIndent=12,
             spaceAfter=6,
         )

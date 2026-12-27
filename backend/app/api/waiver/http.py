@@ -19,6 +19,7 @@ WaiverConflictCode = Literal[
     "draft_changed",
     "resign_unchanged",
     "review_changed",
+    "guardian_required",
 ]
 
 
