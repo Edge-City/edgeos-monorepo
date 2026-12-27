@@ -32,6 +32,7 @@ const HeaderBar = () => {
   const shell = useResolvedTheme().layout?.portal_shell
   // In the top-nav and icon-rail shells the desktop sidebar stays collapsed,
   // so its toggle is only useful for the mobile sheet.
+  const floating = shell === "floating_sidebar"
   const desktopSidebarLocked = shell === "top_nav" || shell === "icon_rail"
 
   const handleClickCity = () => {
@@ -57,7 +58,10 @@ const HeaderBar = () => {
     return (
       <header
         data-edgeos-part="header"
-        className="portal-chrome flex h-14 shrink-0 items-center justify-end gap-2 border-b bg-sidebar/95 px-3 text-nav-text backdrop-blur sm:px-6"
+        className={cn(
+          "portal-chrome flex h-14 shrink-0 items-center justify-end gap-2 bg-sidebar/95 px-3 text-nav-text backdrop-blur sm:px-6",
+          floating ? "portal-floating-bar" : "border-b",
+        )}
       >
         <LanguageSwitcher portalContentClassName="portal-chrome" />
         <Button asChild variant="outline" size="sm">
@@ -73,7 +77,10 @@ const HeaderBar = () => {
   return (
     <header
       data-edgeos-part="header"
-      className="portal-chrome flex h-14 shrink-0 items-center gap-2 border-b bg-sidebar/95 px-3 text-nav-text backdrop-blur sm:gap-4 sm:px-6"
+      className={cn(
+        "portal-chrome flex h-14 shrink-0 items-center gap-2 bg-sidebar/95 px-3 text-nav-text backdrop-blur sm:gap-4 sm:px-6",
+        floating ? "portal-floating-bar" : "border-b",
+      )}
     >
       <SidebarTrigger className={cn(desktopSidebarLocked && "lg:hidden")} />
       {/* Below md only the current page shows (truncated) so the trail never

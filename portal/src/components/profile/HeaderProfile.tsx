@@ -5,8 +5,10 @@ import { useTranslation } from "react-i18next"
 import InvoiceModal from "@/app/portal/[popupSlug]/passes/components/common/InvoiceModal"
 import useAuth from "@/hooks/useAuth"
 import { useHasNoPortalPopups } from "@/hooks/useHasNoPortalPopups"
+import { cn } from "@/lib/utils"
 import { useCityProvider } from "@/providers/cityProvider"
 import { useTenant } from "@/providers/tenantProvider"
+import { useResolvedTheme } from "@/providers/themeProvider"
 import { SidebarTrigger } from "../Sidebar/SidebarComponents"
 import { Button } from "../ui/button"
 
@@ -20,9 +22,16 @@ const HeaderProfile = () => {
   const hasInvoiceFields = !!city?.invoice_company_name
   // No popup means no sidebar, so this page needs its own way home.
   const hasNoPopups = useHasNoPortalPopups()
+  const floating =
+    useResolvedTheme().layout?.portal_shell === "floating_sidebar"
 
   return (
-    <div className="p-4 md:p-6 border-b border-border bg-card">
+    <div
+      className={cn(
+        "p-4 md:p-6 border-border bg-card",
+        floating ? "portal-floating-bar" : "border-b",
+      )}
+    >
       {/* One row at every width: on phones the actions used to drop to a
           lonely second row and the sidebar trigger floated beside the
           two-line title. The trigger and actions now align with the title
@@ -43,7 +52,7 @@ const HeaderProfile = () => {
           <SidebarTrigger className="mt-0.5 shrink-0 md:mt-0 xl:hidden" />
         )}
         <div className="min-w-0 flex-1">
-          <h1 className="text-2xl font-bold text-foreground">
+          <h1 className="text-xl font-bold text-foreground md:text-2xl">
             {t("profile.my_profile")}
           </h1>
           <p className="text-muted-foreground">
@@ -73,12 +82,11 @@ const HeaderProfile = () => {
 
           <Button
             variant="outline"
-            aria-label={t("profile.log_out")}
             className="text-foreground border-border hover:bg-muted bg-transparent"
             onClick={() => logout()}
           >
             <LogOut className="h-4 w-4" />
-            <span className="hidden sm:inline">{t("profile.log_out")}</span>
+            {t("profile.sign_out")}
           </Button>
         </div>
       </div>

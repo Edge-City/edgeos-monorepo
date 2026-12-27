@@ -677,11 +677,20 @@
 }
 
 /* `floating_sidebar` shell: a detached, rounded panel with a soft shadow. */
-.portal-sidebar[data-variant="floating"] [data-sidebar="sidebar"] {
+.portal-sidebar[data-variant="floating"] [data-sidebar="sidebar"],
+.portal-floating-bar {
   border-radius: calc(var(--radius) + 0.5rem);
   box-shadow:
     0 1px 2px rgb(0 0 0 / 0.06),
     0 12px 32px -8px rgb(0 0 0 / 0.22);
+}
+/* The top bar and profile header take the floating sidebar's corners and its
+   0.5rem gap to the page edge (the sidebar's own outer padding). */
+.portal-floating-bar {
+  position: relative;
+  z-index: 10;
+  margin: 0.5rem;
+  border-width: 1px;
 }
 
 /* Eyebrows: small labels above headings (`.portal-eyebrow`) */
