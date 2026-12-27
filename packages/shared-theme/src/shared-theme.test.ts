@@ -263,3 +263,27 @@ describe("shared-theme custom CSS sanitization", () => {
     expect(vars["--accent"]).not.toBe("#b45309")
   })
 })
+
+describe("topographic texture tile", () => {
+  it("meets itself at the tile edges, with the same direction, so the repeat has no kink", () => {
+    const bg = buildTextureBackground("topographic", { tint: "#a88b73" })
+    const uri = String(bg.backgroundImage)
+    const svg = decodeURIComponent(
+      uri.slice(uri.indexOf(",") + 1, uri.lastIndexOf('"')),
+    )
+    const paths = [...svg.matchAll(/<path d="([^"]+)"/g)].map((m) => m[1])
+    expect(paths.length).toBeGreaterThan(0)
+    for (const d of paths) {
+      const n = (d.match(/-?\d+(?:\.\d+)?/g) ?? []).map(Number)
+      // M x0 y0 C c1 c2 p1 S c4 p2
+      const [x0, y0, c1x, c1y] = n
+      const [c4x, c4y, x2, y2] = n.slice(-4)
+      expect([x0, x2]).toEqual([0, 160])
+      expect(y2).toBe(y0)
+      // Outgoing slope at the left edge equals incoming slope at the right.
+      expect(((c1y ?? 0) - (y0 ?? 0)) / ((c1x ?? 0) - (x0 ?? 0))).toBeCloseTo(
+        ((y2 ?? 0) - (c4y ?? 0)) / ((x2 ?? 0) - (c4x ?? 0)),
+      )
+    }
+  })
+})
