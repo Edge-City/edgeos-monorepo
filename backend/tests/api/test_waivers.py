@@ -1429,10 +1429,26 @@ def test_admin_can_create_first_draft_before_enabling(
     assert versions.json() == []
 
 
-@pytest.mark.usefixtures("waiver_io")
+@pytest.fixture
+def tenant_waiver_reminder(db, tenant_a):
+    template = EmailTemplates(
+        tenant_id=tenant_a.id,
+        template_type="waiver_reminder",
+        subject="Reminder for {{ popup_name }}",
+        html_content='<p><a href="{{ waivers_url }}">Review waiver</a></p>',
+        is_active=True,
+    )
+    db.add(template)
+    db.commit()
+    yield
+    db.rollback()
+    db.delete(template)
+    db.commit()
+
+
+@pytest.mark.usefixtures("waiver_io", "tenant_waiver_reminder")
 def test_waiver_emails_use_tenant_override_and_portal_only(
     client,
-    db,
     signer,
     admin_token_tenant_a,
     operator_token_tenant_a,
@@ -1443,16 +1459,6 @@ def test_waiver_emails_use_tenant_override_and_portal_only(
     monkeypatch.setattr("app.api.waiver.router.send_waiver_email", send_waiver_email)
     monkeypatch.setattr(settings, "SMTP_HOST", "smtp.example.test")
     monkeypatch.setattr(settings, "SENDER_EMAIL", "waivers@example.test")
-    db.add(
-        EmailTemplates(
-            tenant_id=popup.tenant_id,
-            template_type="waiver_reminder",
-            subject="Reminder for {{ popup_name }}",
-            html_content='<p><a href="{{ waivers_url }}">Review waiver</a></p>',
-            is_active=True,
-        )
-    )
-    db.commit()
     version = _create_and_publish(client, popup, _auth(admin_token_tenant_a))
     reminder = client.post(
         f"{BASE}/{popup.id}/attendees/{attendee.id}/remind",
