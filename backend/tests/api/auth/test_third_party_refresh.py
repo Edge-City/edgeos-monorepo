@@ -480,7 +480,7 @@ def test_discovery_includes_refresh_but_not_portal_grant_management(client, setu
     )
     assert response.status_code == 200
     paths = response.json()["paths"]
-    for endpoint in ("/refresh", "/revoke", "/sso/exchange"):
+    for endpoint in ("/refresh", "/revoke", "/sso/exchange", "/sso/handoff"):
         assert BASE + endpoint in paths
     assert BASE + "/grants" not in paths
     assert BASE + "/grants/{grant_id}" not in paths

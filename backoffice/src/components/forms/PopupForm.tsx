@@ -424,7 +424,7 @@ export function PopupForm({
                 ? sidebarConfig
                   ? {
                       ...sidebarConfig,
-                      layout: sidebarConfig.layout.filter(
+                      layout: sidebarConfig.layout?.filter(
                         (block) =>
                           block.type !== "section" ||
                           block.items.length > 0 ||

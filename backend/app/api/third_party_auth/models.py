@@ -34,6 +34,7 @@ class ThirdPartyGrants(SQLModel, table=True):
         default=None, foreign_key="popups.id", ondelete="CASCADE"
     )
     origin: str = Field(max_length=3)
+    sidebar: bool = Field(default=False, sa_column_kwargs={"server_default": "false"})
     redirect_uri: str | None = Field(default=None, max_length=2048)
     scopes: list[str] = Field(sa_column=Column(JSONB, nullable=False))
     created_at: datetime = Field(

@@ -56,6 +56,10 @@
     "withdrawn": "恢复申请",
     "buy_tickets": "购买门票"
   },
+  "sso": {
+    "opening": "正在打开应用…",
+    "opening_named": "正在打开 {{name}}…"
+  },
   "portal": {
     "complete_profile_title": "完善个人资料",
     "complete_profile_reminder": "请填写您的名字和姓氏以补充基本信息。",

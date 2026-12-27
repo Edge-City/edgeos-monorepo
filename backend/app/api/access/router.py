@@ -228,6 +228,7 @@ _ALWAYS_ALLOWED_THIRD_PARTY: frozenset[tuple[str, str]] = frozenset(
         ("post", "/api/v1/auth/human/third-party/login"),
         ("post", "/api/v1/auth/human/third-party/authenticate"),
         ("post", "/api/v1/auth/human/third-party/sso/exchange"),
+        ("post", "/api/v1/auth/human/third-party/sso/handoff"),
         ("post", "/api/v1/auth/human/third-party/refresh"),
         ("post", "/api/v1/auth/human/third-party/revoke"),
         ("get", "/api/v1/third-party-apps/whoami"),

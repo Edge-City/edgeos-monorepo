@@ -42,5 +42,12 @@ class SSOExchangeRequest(BaseModel):
     )
 
 
+class SidebarExchangeRequest(SSOExchangeRequest):
+    code: str = Field(pattern=r"^[A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43}$", repr=False)
+    audience: str = Field(max_length=2048)
+    tenant_id: uuid.UUID
+    popup_id: uuid.UUID
+
+
 class SSOExchangePublic(ThirdPartyTokenPair):
     """SSO and OTP issue the same renewable third-party grant."""

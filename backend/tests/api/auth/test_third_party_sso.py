@@ -53,6 +53,19 @@ def redeem(client, setup, code, verifier, **changes):
     return client.post(EXCHANGE, headers={"X-Third-Party-Api-Key": setup[3]}, json=body)
 
 
+def test_custom_home_grant_cannot_move_to_sidebar(client, db, setup_sso):
+    _, popup, app, _, _ = setup_sso
+    pair = redeem(client, setup_sso, *issue(client, setup_sso)).json()
+    popup.custom_home_enabled = False
+    popup.sidebar_config = {
+        "app_links": [{"app_id": str(app.id), "url": "https://partner.example/"}]
+    }
+    db.add(popup)
+    db.commit()
+    auth = {"Authorization": "Bearer " + pair["access_token"]}
+    assert client.get("/api/v1/humans/me", headers=auth).status_code == 401
+
+
 def test_success_and_replay(client, db, setup_sso):
     human, _, app, _, _ = setup_sso
     code, verifier = issue(client, setup_sso)
