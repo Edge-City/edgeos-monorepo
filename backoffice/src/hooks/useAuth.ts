@@ -97,14 +97,13 @@ const useAuth = () => {
     onSuccess: () => {
       queryClient.clear()
       queryClient.invalidateQueries({ queryKey: ["currentUser"] })
-      navigate({ to: "/" })
     },
     onError: createErrorHandler(showErrorToast),
   })
 
   const logout = () => {
     localStorage.removeItem("access_token")
-    navigate({ to: "/login" })
+    navigate({ to: "/login", search: {} })
   }
 
   return {

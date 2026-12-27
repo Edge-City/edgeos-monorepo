@@ -10,6 +10,7 @@ that flow instead of always the popup tier.
 
 import uuid
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlmodel import Session, select
 
@@ -124,10 +125,12 @@ def _set_strategy(
     return strategy
 
 
-def _make_user(db: Session, tenant: Tenants) -> Users:
+def _make_user(
+    db: Session, tenant: Tenants, role: UserRole = UserRole.ADMIN
+) -> Users:
     user = Users(
         email=f"flow-approval-reviewer-{uuid.uuid4().hex[:8]}@test.com",
-        role=UserRole.ADMIN,
+        role=role,
         tenant_id=tenant.id,
     )
     db.add(user)
@@ -255,6 +258,38 @@ class TestSubmitReviewOverrideTierExclusivity:
     may submit a vote. Inherit-mode flows (and legacy flow-less
     applications) keep today's unrestricted behavior (G1)."""
 
+    @pytest.mark.parametrize(
+        ("status", "expected"),
+        [
+            (ApplicationStatus.IN_REVIEW, 201),
+            (ApplicationStatus.ACCEPTED, 201),
+            (ApplicationStatus.DRAFT, 400),
+        ],
+    )
+    def test_admin_vote_permission_matches_submission(
+        self,
+        client: TestClient,
+        db: Session,
+        tenant_a: Tenants,
+        admin_token_tenant_a: str,
+        status: ApplicationStatus,
+        expected: int,
+    ) -> None:
+        popup_id = _create_popup_via_api(client, admin_token_tenant_a)
+        flow = sales_flows_crud.get_default_flow(db, popup_id)
+        assert flow is not None
+        app = _make_application(
+            db, tenant_a, popup_id, _make_human(db, tenant_a), flow.id
+        )
+        app.status = status.value
+        db.commit()
+        url = f"/api/v1/applications/{app.id}/reviews"
+        headers = _headers(admin_token_tenant_a)
+        summary = client.get(f"{url}/summary", headers=headers)
+        assert summary.json()["can_vote"] is (expected == 201)
+        response = client.post(url, headers=headers, json={"decision": "yes"})
+        assert response.status_code == expected, response.text
+
     def test_non_flow_reviewer_gets_403_on_override_flow(
         self,
         client: TestClient,
@@ -267,7 +302,7 @@ class TestSubmitReviewOverrideTierExclusivity:
         sales_flows_crud.ensure_reviewers_override(db, second_flow.id)
 
         # A popup-shared reviewer is NOT on this flow's own reviewer list.
-        popup_reviewer_user = _make_user(db, tenant_a)
+        popup_reviewer_user = _make_user(db, tenant_a, UserRole.OPERATOR)
         popup_reviewers_crud.create_reviewer(
             db,
             popup_id,
@@ -281,6 +316,11 @@ class TestSubmitReviewOverrideTierExclusivity:
         human = _make_human(db, tenant_a)
         application = _make_application(db, tenant_a, popup_id, human, second_flow.id)
 
+        summary = client.get(
+            f"/api/v1/applications/{application.id}/reviews/summary",
+            headers=_headers(outsider_token),
+        )
+        assert summary.json()["can_vote"] is False
         resp = client.post(
             f"/api/v1/applications/{application.id}/reviews",
             headers=_headers(outsider_token),
@@ -300,7 +340,7 @@ class TestSubmitReviewOverrideTierExclusivity:
         popup_id = _create_popup_via_api(client, admin_token_tenant_a)
         second_flow = _make_second_flow(db, tenant_a, popup_id)
 
-        flow_reviewer_user = _make_user(db, tenant_a)
+        flow_reviewer_user = _make_user(db, tenant_a, UserRole.OPERATOR)
         popup_reviewers_crud.create_reviewer(
             db,
             popup_id,
@@ -320,6 +360,11 @@ class TestSubmitReviewOverrideTierExclusivity:
         human = _make_human(db, tenant_a)
         application = _make_application(db, tenant_a, popup_id, human, second_flow.id)
 
+        summary = client.get(
+            f"/api/v1/applications/{application.id}/reviews/summary",
+            headers=_headers(flow_reviewer_token),
+        )
+        assert summary.json()["can_vote"] is True
         resp = client.post(
             f"/api/v1/applications/{application.id}/reviews",
             headers=_headers(flow_reviewer_token),
@@ -342,7 +387,7 @@ class TestSubmitReviewOverrideTierExclusivity:
         assert default_flow is not None
         assert default_flow.reviewers_mode == SalesFlowReviewersMode.inherit
 
-        plain_operator = _make_user(db, tenant_a)
+        plain_operator = _make_user(db, tenant_a, UserRole.OPERATOR)
         plain_operator_token = create_access_token(
             subject=plain_operator.id, token_type="user"
         )
@@ -350,6 +395,11 @@ class TestSubmitReviewOverrideTierExclusivity:
         human = _make_human(db, tenant_a)
         application = _make_application(db, tenant_a, popup_id, human, default_flow.id)
 
+        summary = client.get(
+            f"/api/v1/applications/{application.id}/reviews/summary",
+            headers=_headers(plain_operator_token),
+        )
+        assert summary.json()["can_vote"] is True
         resp = client.post(
             f"/api/v1/applications/{application.id}/reviews",
             headers=_headers(plain_operator_token),

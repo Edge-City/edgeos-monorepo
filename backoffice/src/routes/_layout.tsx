@@ -3,7 +3,6 @@ import {
   createFileRoute,
   Link,
   Outlet,
-  redirect,
   useMatches,
 } from "@tanstack/react-router"
 import { ChevronRight, Home } from "lucide-react"
@@ -33,8 +32,9 @@ import {
   SidebarTrigger,
 } from "@/components/ui/sidebar"
 import { useWorkspace, WorkspaceProvider } from "@/contexts/WorkspaceContext"
-import useAuth, { isLoggedIn } from "@/hooks/useAuth"
+import useAuth from "@/hooks/useAuth"
 import useGlobalShortcuts from "@/hooks/useGlobalShortcuts"
+import { requireSession } from "@/lib/loginRedirect"
 import { popupListQueryOptions } from "@/lib/popupQueries"
 
 export const Route = createFileRoute("/_layout")({
@@ -45,13 +45,7 @@ export const Route = createFileRoute("/_layout")({
       </TourProvider>
     </WorkspaceProvider>
   ),
-  beforeLoad: async () => {
-    if (!isLoggedIn()) {
-      throw redirect({
-        to: "/login",
-      })
-    }
-  },
+  beforeLoad: requireSession,
 })
 
 const routeLabels: Record<string, string> = {
