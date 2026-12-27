@@ -270,7 +270,7 @@ function SignatureDetail({
               <>
                 <Button
                   variant="outline"
-                  disabled={pdfLoading !== null || !data.pdf_ready}
+                  disabled={pdfLoading !== null}
                   onClick={() => loadPdf("view")}
                 >
                   <Eye className="mr-2 h-4 w-4" />
@@ -278,7 +278,7 @@ function SignatureDetail({
                 </Button>
                 <Button
                   variant="outline"
-                  disabled={pdfLoading !== null || !data.pdf_ready}
+                  disabled={pdfLoading !== null}
                   onClick={() => loadPdf("download")}
                 >
                   <Download className="mr-2 h-4 w-4" />
@@ -292,11 +292,6 @@ function SignatureDetail({
               </Button>
             )}
           </div>
-          {data.evidence_state !== "unverifiable" && !data.pdf_ready && (
-            <p className="text-xs text-muted-foreground">
-              The PDF is still being prepared.
-            </p>
-          )}
 
           <dl className="space-y-2">
             <Row label="Signed" value={formatDateTime(data.created_at)} />
