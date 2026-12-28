@@ -19,7 +19,7 @@ import {
 import { QueryErrorBoundary } from "@/components/Common/QueryErrorBoundary"
 import { StatusBadge } from "@/components/Common/StatusBadge"
 import { WorkspaceAlert } from "@/components/Common/WorkspaceAlert"
-import { UpdatesOptInExportButton } from "@/components/Humans/UpdatesOptInExportButton"
+import { NewsletterDialog } from "@/components/Humans/NewsletterDialog"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import {
@@ -437,7 +437,7 @@ function Humans() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <UpdatesOptInExportButton />
+          <NewsletterDialog />
           {isContextReady && (
             <Button
               variant="outline"

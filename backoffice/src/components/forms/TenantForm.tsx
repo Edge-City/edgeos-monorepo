@@ -204,6 +204,8 @@ export function TenantForm({ defaultValues, onSuccess }: TenantFormProps) {
       smtp_ssl: defaultValues?.smtp_ssl ?? false,
       consent_terms_version: defaultValues?.consent_terms_version ?? "",
       consent_terms_url: defaultValues?.consent_terms_url ?? "",
+      consent_privacy_url: defaultValues?.consent_privacy_url ?? "",
+      newsletter_url: defaultValues?.newsletter_url ?? "",
     },
     onSubmit: ({ value }) => {
       const smtpHost = value.smtp_host.trim()
@@ -244,6 +246,14 @@ export function TenantForm({ defaultValues, onSuccess }: TenantFormProps) {
           }
           if (url !== (defaultValues?.consent_terms_url ?? "")) {
             updateData.consent_terms_url = url || null
+          }
+          const privacyUrl = value.consent_privacy_url.trim()
+          if (privacyUrl !== (defaultValues?.consent_privacy_url ?? "")) {
+            updateData.consent_privacy_url = privacyUrl || null
+          }
+          const newsletterUrl = value.newsletter_url.trim()
+          if (newsletterUrl !== (defaultValues?.newsletter_url ?? "")) {
+            updateData.newsletter_url = newsletterUrl || null
           }
         }
         if (isSuperadmin) {
@@ -577,10 +587,10 @@ export function TenantForm({ defaultValues, onSuccess }: TenantFormProps) {
 
         <Separator />
 
-        {/* Terms and updates prompt */}
+        {/* Terms and newsletter */}
         {isEdit && isAdmin && (
           <>
-            <InlineSection title="Terms and updates prompt">
+            <InlineSection title="Terms and newsletter">
               <form.Field name="consent_terms_version">
                 {(field) => (
                   <InlineRow
@@ -588,7 +598,7 @@ export function TenantForm({ defaultValues, onSuccess }: TenantFormProps) {
                       <ScrollText className="h-4 w-4 text-muted-foreground" />
                     }
                     label="Terms version"
-                    description="Leave empty to turn the prompt off. Changing the version asks everyone to accept the terms again."
+                    description="Leave empty to stop asking. Changing the version asks everyone to accept the terms again."
                   >
                     <Input
                       placeholder="e.g. 2026-12"
@@ -613,10 +623,64 @@ export function TenantForm({ defaultValues, onSuccess }: TenantFormProps) {
                     <InlineRow
                       icon={<Globe className="h-4 w-4 text-muted-foreground" />}
                       label="Terms link"
-                      description="Shown in the prompt. Must start with https://"
+                      description="Linked at sign-in. Must start with https://"
                     >
                       <Input
                         placeholder="https://example.com/terms"
+                        maxLength={2048}
+                        value={field.state.value}
+                        onBlur={field.handleBlur}
+                        onChange={(e) => field.handleChange(e.target.value)}
+                        className="max-w-md text-sm"
+                      />
+                    </InlineRow>
+                    <FieldError errors={field.state.meta.errors} />
+                  </div>
+                )}
+              </form.Field>
+              <form.Field
+                name="consent_privacy_url"
+                validators={{
+                  onBlur: ({ value }) => validateConsentTermsUrl(value),
+                  onChange: ({ value }) => validateConsentTermsUrl(value),
+                }}
+              >
+                {(field) => (
+                  <div>
+                    <InlineRow
+                      icon={<Globe className="h-4 w-4 text-muted-foreground" />}
+                      label="Privacy Policy URL"
+                      description="Linked at sign-in. Must start with https://"
+                    >
+                      <Input
+                        placeholder="https://example.com/privacy"
+                        maxLength={2048}
+                        value={field.state.value}
+                        onBlur={field.handleBlur}
+                        onChange={(e) => field.handleChange(e.target.value)}
+                        className="max-w-md text-sm"
+                      />
+                    </InlineRow>
+                    <FieldError errors={field.state.meta.errors} />
+                  </div>
+                )}
+              </form.Field>
+              <form.Field
+                name="newsletter_url"
+                validators={{
+                  onBlur: ({ value }) => validateConsentTermsUrl(value),
+                  onChange: ({ value }) => validateConsentTermsUrl(value),
+                }}
+              >
+                {(field) => (
+                  <div>
+                    <InlineRow
+                      icon={<Globe className="h-4 w-4 text-muted-foreground" />}
+                      label="Newsletter URL"
+                      description="Your Substack. Needed for the portal link and popup. Must start with https://"
+                    >
+                      <Input
+                        placeholder="https://news.example.com"
                         maxLength={2048}
                         value={field.state.value}
                         onBlur={field.handleBlur}
