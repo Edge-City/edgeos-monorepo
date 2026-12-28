@@ -20,10 +20,17 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   }
 
   const { isCustomDomain } = resolveHostname(host)
+  const pathname = request.nextUrl.pathname
+  const requestHeaders = new Headers(request.headers)
+  const slug = /^\/portal\/([^/]+)/.exec(pathname)?.[1]
+  requestHeaders.delete("x-portal-popup-slug")
+  if (slug && slug !== "profile" && slug !== "agentic-access") {
+    requestHeaders.set("x-portal-popup-slug", slug)
+  }
 
   // Subdomain path: no API call needed — slug is resolved in layout/provider.
   if (!isCustomDomain) {
-    return NextResponse.next()
+    return NextResponse.next({ request: { headers: requestHeaders } })
   }
 
   // Custom domain path: resolve tenant via backend. The lookup is cached in
@@ -44,7 +51,6 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   }
 
   // Forward tenant info to downstream SSR via request headers.
-  const requestHeaders = new Headers(request.headers)
   requestHeaders.set("x-tenant-id", tenantData.id)
   requestHeaders.set("x-tenant-slug", tenantData.slug)
   requestHeaders.set("x-custom-domain", "true")
@@ -55,8 +61,6 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
 
   // Rewrite decision: only trigger on the two exact path shapes that need
   // transparent URL substitution. All other paths fall through unchanged.
-  const pathname = request.nextUrl.pathname
-
   if (tenantData.landing_mode === "checkout") {
     if (tenantData.active_popup_slug != null) {
       const slug = tenantData.active_popup_slug

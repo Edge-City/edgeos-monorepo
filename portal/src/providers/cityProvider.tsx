@@ -21,6 +21,8 @@ import { usePopupsQuery, usePublicPopupsQuery } from "@/hooks/useGetPopups"
 import { setActiveCurrency } from "@/types/checkout"
 
 interface CityContext_interface {
+  /** Null on tenant-level portal routes, even if getCity has a fallback. */
+  currentSlug?: string | null
   getCity: () => PopupPublic | null
   getPopups: () => PopupPublic[]
   setCityPreselected: (cityId: string) => void
@@ -113,8 +115,14 @@ const CityProvider = ({
   }, [popups])
 
   const contextValue = useMemo(
-    () => ({ getCity, getPopups, setCityPreselected, popupsLoaded }),
-    [getCity, getPopups, popupsLoaded],
+    () => ({
+      currentSlug: currentSlug ?? (isPublic ? undefined : null),
+      getCity,
+      getPopups,
+      setCityPreselected,
+      popupsLoaded,
+    }),
+    [currentSlug, isPublic, getCity, getPopups, popupsLoaded],
   )
 
   return (

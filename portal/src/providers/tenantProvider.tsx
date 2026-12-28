@@ -1,5 +1,6 @@
 "use client"
 
+import type { ThemeConfig } from "@edgeos/shared-theme"
 import {
   createContext,
   type ReactNode,
@@ -33,6 +34,7 @@ function useHasHydrated(): boolean {
 }
 
 interface TenantContextValue {
+  initialPopup?: { slug: string; theme: ThemeConfig } | null
   tenantId: string | null
   tenantSlug: string | null
   tenant: TenantPublic | null
@@ -43,6 +45,7 @@ interface TenantContextValue {
 const TenantContext = createContext<TenantContextValue | null>(null)
 
 interface TenantProviderProps {
+  initialPopup?: TenantContextValue["initialPopup"]
   children: ReactNode
   /**
    * Tenant the server already resolved for this host (root layout). When
@@ -78,6 +81,7 @@ interface TenantProviderProps {
 export const TenantProvider = ({
   children,
   initialTenant = null,
+  initialPopup,
   initialTenantId = null,
   initialTenantSlug = null,
   // These are accepted to keep the component API consistent with the middleware
@@ -208,6 +212,7 @@ export const TenantProvider = ({
   return (
     <TenantContext.Provider
       value={{
+        initialPopup,
         tenantId: tenant?.id ?? null,
         tenantSlug: slug,
         tenant,
