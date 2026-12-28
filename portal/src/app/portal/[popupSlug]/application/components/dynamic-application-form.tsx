@@ -19,6 +19,7 @@ import { getBoolean, getString } from "../hooks/form-values"
 import { useApplicationForm } from "../hooks/use-application-form"
 import { useSubmitApplication } from "../hooks/use-submit-application"
 import { ApplicationFeeNotice } from "./application-fee-notice"
+import { ApplyWithAi } from "./apply-with-ai"
 import { DynamicField } from "./fields/dynamic-field"
 import { ProgressBar } from "./progress-bar"
 import SectionWrapper from "./SectionWrapper"
@@ -334,6 +335,14 @@ export function DynamicApplicationForm({
 
   return (
     <>
+      <div className="flex justify-end py-4">
+        <ApplyWithAi
+          gathering={popup.name}
+          schema={schema}
+          values={values}
+          onChange={handleChange}
+        />
+      </div>
       {/* Below sm the form drops its card chrome so inputs use the full
           content width; nesting a padded card inside the page gutter left
           phones with squeezed fields. From sm up it is the usual card. */}
