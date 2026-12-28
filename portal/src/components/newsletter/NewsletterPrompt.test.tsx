@@ -35,7 +35,10 @@ const actions = () =>
   mocks.submit.mock.calls.map(([arg]) => arg.requestBody.action)
 const click = (name: string) =>
   fireEvent.click(screen.getByRole("button", { name }))
-const open = () => screen.findByText(TEXT)
+// The address has its own element, so the sentence is read off the paragraph.
+const sentence = (_: string, el: Element | null) =>
+  el?.tagName === "P" && el.textContent === TEXT
+const open = () => screen.findByText(sentence)
 
 afterEach(cleanup)
 beforeEach(() => {
@@ -52,7 +55,7 @@ describe("NewsletterPrompt", () => {
     expect(document.activeElement).toBe(before)
     mocks.user = notAsking
     view.rerender(<NewsletterPrompt suppressed={false} />)
-    expect(screen.getByText(TEXT)).toBeTruthy()
+    expect(screen.getByText(sentence)).toBeTruthy()
     expect(actions()).toEqual(["seen"])
   })
 
@@ -63,7 +66,7 @@ describe("NewsletterPrompt", () => {
     mocks.user = user
     renderWithQueryClient(<NewsletterPrompt suppressed={suppressed} />)
     await new Promise((r) => setTimeout(r, NEWSLETTER_PROMPT_DELAY_MS + 100))
-    expect(screen.queryByText(TEXT)).toBeNull()
+    expect(screen.queryByText(sentence)).toBeNull()
     expect(mocks.submit).not.toHaveBeenCalled()
   })
 
@@ -75,7 +78,7 @@ describe("NewsletterPrompt", () => {
     renderWithQueryClient(<NewsletterPrompt suppressed={false} />)
     await open()
     click(name)
-    await waitFor(() => expect(screen.queryByText(TEXT)).toBeNull())
+    await waitFor(() => expect(screen.queryByText(sentence)).toBeNull())
     expect(actions()).toEqual(expected)
   })
 
@@ -83,11 +86,11 @@ describe("NewsletterPrompt", () => {
     renderWithQueryClient(<NewsletterPrompt suppressed={false} />)
     await open()
     fireEvent.keyDown(document.body, { key: "Escape" })
-    expect(screen.getByText(TEXT)).toBeTruthy()
+    expect(screen.getByText(sentence)).toBeTruthy()
     fireEvent.keyDown(screen.getByRole("button", { name: "Yes" }), {
       key: "Escape",
     })
-    expect(screen.queryByText(TEXT)).toBeNull()
+    expect(screen.queryByText(sentence)).toBeNull()
     expect(actions()).toEqual(["seen"])
   })
 
@@ -103,6 +106,6 @@ describe("NewsletterPrompt", () => {
     click("Yes")
     await screen.findByText(text)
     click("Close")
-    expect(screen.queryByText(TEXT)).toBeNull()
+    expect(screen.queryByText(sentence)).toBeNull()
   })
 })

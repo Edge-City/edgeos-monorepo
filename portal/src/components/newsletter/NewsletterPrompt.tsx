@@ -56,6 +56,14 @@ export default function NewsletterPrompt({
   }, [email, suppressed, shownEmail, record])
 
   const visible = shownEmail !== null && !closed && !suppressed
+  // The sentence is one translated string; it is cut around the address so the
+  // address can be kept on one line.
+  const [beforeEmail, afterEmail] = visible
+    ? t("newsletter.prompt", {
+        email: shownEmail,
+        tenant: tenant?.name ?? "",
+      }).split(shownEmail)
+    : []
 
   return (
     <div aria-live="polite">
@@ -67,8 +75,8 @@ export default function NewsletterPrompt({
             if (e.key === "Escape") setClosed(true)
           }}
           className={[
-            "portal-theme-card relative border-t bg-card p-4 text-card-foreground",
-            "lg:fixed lg:bottom-4 lg:right-4 lg:z-40 lg:w-80 lg:rounded-lg lg:border lg:shadow-lg",
+            "portal-theme-card relative border-t bg-card p-5 text-card-foreground",
+            "lg:fixed lg:bottom-4 lg:right-4 lg:z-40 lg:w-96 lg:rounded-lg lg:border lg:shadow-lg",
             // Clear of a page's fixed mobile bottom bar and of the floating
             // help button.
             "max-lg:[body:has([data-portal-bottom-bar])_&]:mb-16",
@@ -78,16 +86,20 @@ export default function NewsletterPrompt({
         >
           <p
             id={textId}
-            className="pr-8 text-sm leading-snug [overflow-wrap:anywhere]"
+            // The floated spacer keeps only the first line clear of the X.
+            className="text-pretty text-sm leading-6 [overflow-wrap:anywhere] before:float-right before:h-6 before:w-8 before:content-['']"
           >
-            {t("newsletter.prompt", {
-              email: shownEmail,
-              tenant: tenant?.name ?? "",
-            })}
+            {beforeEmail}
+            {/* An inline block moves to the next line whole, and only breaks
+                inside when the address is wider than the card. */}
+            <span className="inline-block max-w-full font-medium">
+              {shownEmail}
+            </span>
+            {afterEmail}
           </p>
           <div
             role="alert"
-            className="mt-2 text-sm text-destructive empty:hidden"
+            className="mt-3 text-sm text-destructive empty:hidden"
           >
             {subscribe.isError &&
               t(
@@ -96,11 +108,11 @@ export default function NewsletterPrompt({
                   : "consent.error_generic",
               )}
           </div>
-          <div className="mt-3 flex gap-2">
+          <div className="mt-4 flex gap-1">
             <Button
               type="button"
               size="sm"
-              className="min-w-16"
+              className="min-w-20"
               disabled={subscribe.isPending}
               onClick={() => subscribe.mutate()}
             >
@@ -109,8 +121,8 @@ export default function NewsletterPrompt({
             <Button
               type="button"
               size="sm"
-              variant="outline"
-              className="min-w-16"
+              variant="ghost"
+              className="min-w-20 text-muted-foreground hover:bg-muted hover:text-foreground"
               disabled={subscribe.isPending}
               onClick={() => {
                 record("no")
@@ -124,7 +136,7 @@ export default function NewsletterPrompt({
             type="button"
             aria-label={t("newsletter.close")}
             onClick={() => setClosed(true)}
-            className="absolute right-2 top-2 rounded-sm p-1.5 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring max-lg:[body:has([data-portal-help-button])_&]:right-3"
+            className="absolute right-3.5 top-[1.125rem] rounded-sm p-1.5 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <X className="size-4" aria-hidden="true" />
           </button>
