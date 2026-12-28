@@ -265,9 +265,21 @@ const openapi = {
         responses: { "200": { content: { "application/json": {} } } },
       },
     },
-    "/api/v1/humans/updates-opt-in/export": {
+    "/api/v1/humans/me/newsletter": {
+      post: { operationId: "submit_newsletter", tags: ["humans"] },
+    },
+    "/api/v1/humans/newsletter": {
+      get: { operationId: "get_newsletter_status", tags: ["humans"] },
+    },
+    "/api/v1/humans/newsletter/subscribers": {
+      post: { operationId: "upload_newsletter_subscribers", tags: ["humans"] },
+    },
+    "/api/v1/humans/newsletter/opt-outs": {
+      post: { operationId: "upload_newsletter_opt_outs", tags: ["humans"] },
+    },
+    "/api/v1/humans/newsletter/queue.csv": {
       get: {
-        operationId: "export_updates_opt_in",
+        operationId: "export_newsletter_queue",
         tags: ["humans"],
         responses: { "200": { content: { "text/csv": {} } } },
       },
@@ -476,7 +488,14 @@ describe("EdgeOSOperationCatalog", () => {
     vi.stubGlobal("fetch", fetchMock)
     const catalog = new EdgeOSOperationCatalog("http://backend:8000")
 
-    for (const operationId of ["submit_consent", "export_updates_opt_in"]) {
+    for (const operationId of [
+      "submit_consent",
+      "submit_newsletter",
+      "get_newsletter_status",
+      "upload_newsletter_subscribers",
+      "upload_newsletter_opt_outs",
+      "export_newsletter_queue",
+    ]) {
       await expect(catalog.search(operationId)).resolves.not.toContainEqual(
         expect.objectContaining({ operationId }),
       )
@@ -488,7 +507,7 @@ describe("EdgeOSOperationCatalog", () => {
       ).rejects.toMatchObject({ status: 404 })
     }
     await expect(
-      catalog.download("export_updates_opt_in", context, {}),
+      catalog.download("export_newsletter_queue", context, {}),
     ).rejects.toMatchObject({ status: 404 })
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })

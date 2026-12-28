@@ -4,8 +4,8 @@ from typing import TYPE_CHECKING
 
 from sqlalchemy import (
     Boolean,
+    CheckConstraint,
     DateTime,
-    Enum,
     Index,
     Numeric,
     String,
@@ -21,7 +21,7 @@ from sqlalchemy.orm.attributes import flag_modified
 from sqlmodel import Column, Field, Relationship, SQLModel
 
 from app.api.group.models import GroupLeaders, GroupMembers
-from app.api.human.schemas import HumanBase, UpdatesOptIn
+from app.api.human.schemas import HumanBase
 from app.api.shared.enums import HumanRating
 from app.api.shared.models import CommentMixin
 from app.utils.email import register_email_normalization
@@ -31,6 +31,35 @@ if TYPE_CHECKING:
     from app.api.attendee.models import Attendees
     from app.api.group.models import Groups
     from app.api.tenant.models import Tenants
+
+
+class NewsletterContact(SQLModel, table=True):
+    __tablename__ = "newsletter_contacts"
+    __table_args__ = (CheckConstraint("status IN ('subscribed', 'opted_out')"),)
+
+    tenant_id: uuid.UUID = Field(
+        foreign_key="tenants.id", primary_key=True, ondelete="CASCADE"
+    )
+    email: str = Field(primary_key=True)
+    status: str
+    updated_at: datetime = Field(sa_type=DateTime(timezone=True))
+
+
+class NewsletterPrompt(SQLModel, table=True):
+    __tablename__ = "newsletter_prompts"
+    __table_args__ = (CheckConstraint("answer IN ('yes', 'no')"),)
+
+    tenant_id: uuid.UUID = Field(
+        foreign_key="tenants.id", primary_key=True, ondelete="CASCADE"
+    )
+    email: str = Field(primary_key=True)
+    seen_at: datetime = Field(sa_type=DateTime(timezone=True))
+    answer: str | None = None
+    answered_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
+    source: str | None = Field(default=None, max_length=64)
+    subscribed_at: datetime | None = Field(
+        default=None, sa_type=DateTime(timezone=True)
+    )
 
 
 class Humans(HumanBase, table=True):
@@ -58,19 +87,6 @@ class Humans(HumanBase, table=True):
     terms_accepted_at: datetime | None = Field(
         default=None, sa_column=Column(DateTime(timezone=True))
     )
-    updates_opt_in: UpdatesOptIn | None = Field(
-        default=UpdatesOptIn.NOT_ASKED,
-        sa_column=Column(
-            Enum(UpdatesOptIn, name="updates_opt_in", values_callable=list),
-            nullable=True,
-            server_default="not_asked",
-        ),
-    )
-    updates_opt_in_at: datetime | None = Field(
-        default=None, sa_column=Column(DateTime(timezone=True))
-    )
-    updates_opt_in_source: str | None = Field(default=None, max_length=64)
-    updates_opt_in_email: str | None = Field(default=None, max_length=255)
 
     # Public profile share link (SIM-108). The token is opaque, generated on
     # first read and regenerable; sharing is off until the human opts in.

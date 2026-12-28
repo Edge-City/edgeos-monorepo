@@ -165,7 +165,8 @@ const EXCLUDED_TAGS = new Set([
 ])
 const EXCLUDED_PATH_PARTS = [
   "/humans/me/consent",
-  "/humans/updates-opt-in/export",
+  "/humans/me/newsletter",
+  "/humans/newsletter",
   "/webhook",
   "/portal/",
   "/checkout",

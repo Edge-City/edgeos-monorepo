@@ -60,7 +60,7 @@ NO_SAMPLEABLE_FIELDS = {
     "app.api.event.schemas.RecurrenceUpdate",  # recurrence: RecurrenceRule | None
     "app.api.popup.schemas.PopupHomeUpdate",  # enabled + html + version atomically
     "app.api.human.schemas.HumanDirectorySettingsUpdate",  # listed + shared_fields atomically
-    "app.api.human.schemas.ConsentUpdate",  # terms_version + updates_opt_in atomically
+    "app.api.human.schemas.NewsletterUpdate",  # action is a Literal
 }
 
 
@@ -187,15 +187,11 @@ def test_empty_payload_marks_no_fields(schema_path: str) -> None:
     )
 
 
-@pytest.mark.parametrize("choice", [True, False, None])
-def test_consent_requires_version_and_explicit_choice(choice: bool | None) -> None:
+def test_consent_requires_version() -> None:
     schema = UPDATE_SCHEMAS["app.api.human.schemas.ConsentUpdate"]
     with pytest.raises(ValidationError):
-        schema(terms_version="v1")
-    with pytest.raises(ValidationError):
-        schema(updates_opt_in=choice)
-    payload = {"terms_version": "v1", "updates_opt_in": choice}
-    assert schema(**payload).model_dump(exclude_unset=True) == payload
+        schema()
+    assert schema(terms_version="v1").model_dump() == {"terms_version": "v1"}
 
 
 @pytest.mark.parametrize("schema_path", sorted(UPDATE_SCHEMAS))

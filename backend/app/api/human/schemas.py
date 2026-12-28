@@ -1,9 +1,8 @@
 import uuid
 from datetime import date, datetime
-from enum import StrEnum
-from typing import ClassVar
+from typing import ClassVar, Literal
 
-from pydantic import BaseModel, ConfigDict, StrictBool, field_validator
+from pydantic import BaseModel, ConfigDict, field_validator
 from pydantic import Field as PydanticField
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlmodel import Column, DateTime, Field, SQLModel
@@ -126,31 +125,44 @@ class HumanSelfPublic(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
-class UpdatesOptIn(StrEnum):
-    NOT_ASKED = "not_asked"
-    YES = "yes"
-    NO = "no"
-
-
 class ConsentUpdate(BaseModel):
     terms_version: str = PydanticField(max_length=64)
-    updates_opt_in: StrictBool | None
 
 
 class ConsentPublic(BaseModel):
     terms_version: str | None
     terms_url: str | None
+    privacy_url: str | None
     terms_accepted_version: str | None
     terms_accepted_at: datetime | None
-    updates_opt_in: UpdatesOptIn
-    updates_opt_in_at: datetime | None
-    updates_opt_in_source: str | None
     needs_terms: bool
-    ask_updates: bool
+
+
+class NewsletterUpdate(BaseModel):
+    action: Literal["seen", "yes", "no"]
+
+
+class NewsletterPublic(BaseModel):
+    ask: bool
+    email: str | None
+
+
+class NewsletterStatus(BaseModel):
+    subscribers: int
+    opted_out: int
+    list_updated_at: datetime | None
+    opt_outs_updated_at: datetime | None
+    queued: int
+    ready: bool
+
+
+class NewsletterUploadResult(NewsletterStatus):
+    skipped: int
 
 
 class HumanMe(HumanSelfPublic):
     consent: ConsentPublic
+    newsletter: NewsletterPublic
 
 
 class HumanPublic(HumanSelfPublic):

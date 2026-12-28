@@ -1,39 +1,49 @@
 import csv
 import io
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
-from fastapi import HTTPException
-from sqlmodel import Session, func, select
+from email_validator import EmailNotValidError, validate_email
+from fastapi import HTTPException, UploadFile
+from sqlalchemy import text
+from sqlalchemy.dialects.postgresql import insert
+from sqlmodel import Session, col, func, select
 
-from app.api.human.models import Humans
-from app.api.human.schemas import ConsentPublic, ConsentUpdate, UpdatesOptIn
+from app.api.human.models import Humans, NewsletterContact, NewsletterPrompt
+from app.api.human.schemas import (
+    ConsentPublic,
+    ConsentUpdate,
+    NewsletterPublic,
+    NewsletterStatus,
+    NewsletterUpdate,
+    NewsletterUploadResult,
+)
 from app.api.tenant.models import Tenants
-from app.services.subscriber_lookup import SubscriberLookup
+from app.core.dependencies.users import require_active_tenant
+from app.core.security import TokenPayload
 from app.utils.email import normalize_email
 from app.utils.tabular_export import safe_tabular_cell
 
 
-def consent_status(
-    human: Humans, tenant: Tenants, lookup: SubscriberLookup
-) -> ConsentPublic:
+def consent_status(human: Humans, tenant: Tenants) -> ConsentPublic:
     version = tenant.consent_terms_version
-    email = normalize_email(human.email)
-    choice = UpdatesOptIn.NOT_ASKED
-    if human.updates_opt_in_email == email and human.updates_opt_in is not None:
-        choice = human.updates_opt_in
-    asked = choice != UpdatesOptIn.NOT_ASKED
     return ConsentPublic(
         terms_version=version,
         terms_url=tenant.consent_terms_url,
+        privacy_url=tenant.consent_privacy_url,
         terms_accepted_version=human.terms_accepted_version,
         terms_accepted_at=human.terms_accepted_at,
-        updates_opt_in=choice,
-        updates_opt_in_at=human.updates_opt_in_at if asked else None,
-        updates_opt_in_source=human.updates_opt_in_source if asked else None,
         needs_terms=version is not None and version != human.terms_accepted_version,
-        ask_updates=not asked and lookup.is_subscribed(human.tenant_id, email) is not True,
     )
+
+
+def _locked_human(db: Session, human_id: uuid.UUID, tenant_id: uuid.UUID) -> Humans:
+    return db.exec(
+        select(Humans)
+        .where(Humans.id == human_id, Humans.tenant_id == tenant_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    ).one()
 
 
 def record_consent(
@@ -41,65 +51,226 @@ def record_consent(
     human_id: uuid.UUID,
     tenant: Tenants,
     data: ConsentUpdate,
-    lookup: SubscriberLookup,
-    verified_email: str | None,
 ) -> ConsentPublic:
     if tenant.consent_terms_version is None:
         raise HTTPException(409, detail={"code": "terms_not_configured"})
     if data.terms_version != tenant.consent_terms_version:
         raise HTTPException(409, detail={"code": "terms_version_stale"})
-
-    human = db.exec(
-        select(Humans)
-        .where(Humans.id == human_id, Humans.tenant_id == tenant.id)
-        .with_for_update()
-    ).one()
-    now = datetime.now(UTC)
-    if data.updates_opt_in is not None:
-        email = normalize_email(human.email)
-        if verified_email is None or verified_email != email:
-            raise HTTPException(409, detail={"code": "reauth_required"})
-        choice = UpdatesOptIn.YES if data.updates_opt_in else UpdatesOptIn.NO
-        if len(email) > 255:
-            raise HTTPException(422, detail={"code": "email_too_long"})
-        if human.updates_opt_in != choice or human.updates_opt_in_email != email:
-            human.updates_opt_in_email = email
-            human.updates_opt_in = choice
-            human.updates_opt_in_at = now
-            human.updates_opt_in_source = "portal_terms_prompt"
+    human = _locked_human(db, human_id, tenant.id)
     if human.terms_accepted_version != data.terms_version:
         human.terms_accepted_version = data.terms_version
-        human.terms_accepted_at = now
-    result = consent_status(human, tenant, lookup)
+        human.terms_accepted_at = datetime.now(UTC)
+    result = consent_status(human, tenant)
     db.commit()
     return result
 
 
-def updates_csv(db: Session, tenant_id: uuid.UUID) -> str:
-    columns = (
-        Humans.email,
-        Humans.first_name,
-        Humans.last_name,
-        Humans.updates_opt_in_at,
-        Humans.updates_opt_in_source,
-        Humans.terms_accepted_version,
-        Humans.terms_accepted_at,
+def _ready(tenant: Tenants) -> bool:
+    return (
+        tenant.newsletter_opt_outs_updated_at is not None
+        and tenant.newsletter_list_updated_at is not None
+        and tenant.newsletter_list_updated_at >= datetime.now(UTC) - timedelta(days=14)
     )
-    rows = db.exec(
-        select(*columns)
-        .where(
-            Humans.tenant_id == tenant_id,
-            Humans.updates_opt_in == UpdatesOptIn.YES,
-            Humans.updates_opt_in_email == func.lower(func.trim(Humans.email)),
+
+
+def prompt_status(
+    db: Session,
+    human: Humans,
+    tenant: Tenants,
+    terms: ConsentPublic,
+    token: TokenPayload,
+) -> NewsletterPublic:
+    email = normalize_email(human.email)
+    key = (tenant.id, email)
+    ask = (
+        not terms.needs_terms
+        and bool(tenant.newsletter_url)
+        and token.issued_via == "portal"
+        and not token.via_api_key
+        and bool(email)
+        and normalize_email(token.verified_email) == email
+        and _ready(tenant)
+        and db.get(NewsletterContact, key) is None
+        and db.get(NewsletterPrompt, key) is None
+    )
+    return NewsletterPublic(ask=ask, email=email if ask else None)
+
+
+def record_prompt(
+    db: Session,
+    human_id: uuid.UUID,
+    tenant_id: uuid.UUID,
+    data: NewsletterUpdate,
+    verified_email: str | None,
+) -> None:
+    # Shared with other answers; an exclusive list replacement waits for them.
+    db.exec(
+        select(Tenants)
+        .where(Tenants.id == tenant_id)
+        .with_for_update(read=True)
+        .execution_options(populate_existing=True)
+    ).one()
+    require_active_tenant(db, tenant_id)
+    human = _locked_human(db, human_id, tenant_id)
+    email = normalize_email(human.email)
+    if not email or normalize_email(verified_email) != email:
+        raise HTTPException(409, detail={"code": "reauth_required"})
+    now = datetime.now(UTC)
+    answer = None if data.action == "seen" else data.action
+    contact = db.get(NewsletterContact, (tenant_id, email)) if answer == "yes" else None
+    values = {
+        "answer": answer,
+        "answered_at": now if answer else None,
+        "subscribed_at": now if contact and contact.status == "subscribed" else None,
+    }
+    stmt = insert(NewsletterPrompt).values(
+        tenant_id=tenant_id,
+        email=email,
+        seen_at=now,
+        source="portal_newsletter_popup",
+        **values,
+    )
+    if answer:
+        stmt = stmt.on_conflict_do_update(
+            index_elements=["tenant_id", "email"],
+            set_=values,
+            where=col(NewsletterPrompt.answer).is_(None),
         )
-        .order_by(Humans.email)
+    else:
+        stmt = stmt.on_conflict_do_nothing()
+    db.execute(stmt)
+    db.commit()
+
+
+def _queue(tenant_id: uuid.UUID):
+    # Both known statuses exclude the address, including prior subscribers
+    # missing from the latest snapshot. Unknowns with explicit yes still queue.
+    known = select(NewsletterContact.email).where(
+        NewsletterContact.tenant_id == tenant_id
     )
+    return select(NewsletterPrompt.email).where(
+        NewsletterPrompt.tenant_id == tenant_id,
+        NewsletterPrompt.answer == "yes",
+        col(NewsletterPrompt.subscribed_at).is_(None),
+        col(NewsletterPrompt.email).not_in(known),
+    )
+
+
+def queue_csv(db: Session, tenant_id: uuid.UUID) -> str:
     output = io.StringIO()
     writer = csv.writer(output)
-    writer.writerow(rows.keys())
-    for row in rows:
-        writer.writerow(
-            safe_tabular_cell(v.astimezone(UTC) if isinstance(v, datetime) else v)
-            for v in row
-        )
+    writer.writerow(["email"])
+    for email in db.exec(_queue(tenant_id).order_by(NewsletterPrompt.email)):
+        writer.writerow([safe_tabular_cell(email)])
     return output.getvalue()
+
+
+def newsletter_status(db: Session, tenant: Tenants) -> NewsletterStatus:
+    counts = dict(
+        db.exec(
+            select(NewsletterContact.status, func.count())
+            .where(NewsletterContact.tenant_id == tenant.id)
+            .group_by(NewsletterContact.status)
+        ).all()
+    )
+    return NewsletterStatus(
+        subscribers=counts.get("subscribed", 0),
+        opted_out=counts.get("opted_out", 0),
+        list_updated_at=tenant.newsletter_list_updated_at,
+        opt_outs_updated_at=tenant.newsletter_opt_outs_updated_at,
+        queued=db.exec(
+            select(func.count()).select_from(_queue(tenant.id).subquery())
+        ).one(),
+        ready=_ready(tenant),
+    )
+
+
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+
+
+def _emails(file: UploadFile) -> tuple[set[str], int]:
+    raw = file.file.read(MAX_UPLOAD_BYTES + 1)
+    if len(raw) > MAX_UPLOAD_BYTES:
+        raise HTTPException(413, detail={"code": "file_too_large"})
+    invalid = HTTPException(422, detail={"code": "invalid_csv"})
+    if b"\x00" in raw:
+        raise invalid
+    try:
+        rows = csv.reader(io.StringIO(raw.decode("utf-8-sig"), newline=""), strict=True)
+        header = [field.strip().lower() for field in next(rows, [])]
+        if header.count("email") != 1:
+            raise invalid
+        index = header.index("email")
+        emails = set()
+        skipped = 0
+        for row in rows:
+            if not row:
+                skipped += 1
+                continue
+            if len(row) != len(header):
+                raise invalid
+            email = normalize_email(row[index])
+            try:
+                validate_email(email, check_deliverability=False)
+            except EmailNotValidError:
+                skipped += 1
+                continue
+            emails.add(email)
+        return emails, skipped
+    except (csv.Error, UnicodeDecodeError):
+        raise invalid from None
+
+
+def upload(
+    db: Session, tenant_id: uuid.UUID, file: UploadFile, *, subscribers: bool
+) -> NewsletterUploadResult:
+    emails, skipped = _emails(file)
+    if subscribers and not emails:
+        raise HTTPException(422, detail={"code": "empty_subscribers"})
+    tenant = db.exec(
+        select(Tenants)
+        .where(Tenants.id == tenant_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    ).one()
+    require_active_tenant(db, tenant_id)
+    now = datetime.now(UTC)
+    params = {
+        "tenant": tenant_id,
+        "emails": list(emails),
+        "now": now,
+        "status": "subscribed" if subscribers else "opted_out",
+    }
+    # One array parameter avoids PostgreSQL's bind limit on large lists.
+    db.execute(
+        text("""
+        INSERT INTO newsletter_contacts (tenant_id, email, status, updated_at)
+        SELECT :tenant, unnest(CAST(:emails AS text[])), :status, :now
+        ON CONFLICT (tenant_id, email) DO UPDATE
+        SET status = excluded.status, updated_at = excluded.updated_at
+    """),
+        params,
+    )
+    if subscribers:
+        tenant.newsletter_list_updated_at = now
+        db.execute(
+            text("""
+            UPDATE newsletter_contacts SET status = 'opted_out', updated_at = :now
+            WHERE tenant_id = :tenant AND status = 'subscribed'
+              AND email NOT IN (SELECT unnest(CAST(:emails AS text[])))
+        """),
+            params,
+        )
+        db.execute(
+            text("""
+            UPDATE newsletter_prompts SET subscribed_at = :now
+            WHERE tenant_id = :tenant AND answer = 'yes' AND subscribed_at IS NULL
+              AND email IN (SELECT unnest(CAST(:emails AS text[])))
+        """),
+            params,
+        )
+    else:
+        tenant.newsletter_opt_outs_updated_at = now
+    result = newsletter_status(db, tenant)
+    db.commit()
+    return NewsletterUploadResult(**result.model_dump(), skipped=skipped)
