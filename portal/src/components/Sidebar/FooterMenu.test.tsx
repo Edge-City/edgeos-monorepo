@@ -12,6 +12,14 @@ const push = vi.hoisted(() => vi.fn())
 const logout = vi.hoisted(() => vi.fn())
 
 vi.mock("@/hooks/useAuth", () => ({ default: () => ({ logout }) }))
+const tenant = vi.hoisted(() => ({
+  name: "Acme",
+  newsletter_url: null as string | null,
+}))
+
+vi.mock("@/providers/tenantProvider", () => ({
+  useTenant: () => ({ tenant }),
+}))
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push }),
@@ -19,9 +27,10 @@ vi.mock("next/navigation", () => ({
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
-    t: (key: string) =>
+    t: (key: string, values?: { tenant?: string }) =>
       ({
         "profile.my_profile": "My profile",
+        "newsletter.link": `${values?.tenant} on Substack ↗`,
         "profile.sign_out": "Sign out",
         "common.cancel": "Cancel",
       })[key] ?? key,
@@ -48,6 +57,7 @@ describe("FooterMenu", () => {
   beforeEach(() => {
     push.mockClear()
     logout.mockClear()
+    tenant.newsletter_url = null
     vi.stubGlobal(
       "fetch",
       vi.fn(() => new Promise(() => {})),
@@ -104,6 +114,19 @@ describe("FooterMenu", () => {
 
     expect(await screen.findByText("42")).toBeTruthy()
     expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it("links to the tenant's newsletter in a new tab", () => {
+    tenant.newsletter_url = "https://news.example.com"
+    renderFooter()
+    const link = screen.getByRole("link", { name: "Acme on Substack ↗" })
+    expect(link.getAttribute("href")).toBe("https://news.example.com")
+    expect(link.getAttribute("target")).toBe("_blank")
+  })
+
+  it("has no newsletter link without a newsletter URL", () => {
+    renderFooter()
+    expect(screen.queryByRole("link")).toBeNull()
   })
 
   it("closes the mobile sheet when opening the profile", () => {

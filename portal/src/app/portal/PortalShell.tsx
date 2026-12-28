@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation"
 import type * as React from "react"
 import Authentication from "@/components/Authentication"
 import ConsentGate from "@/components/consent/ConsentGate"
+import NewsletterPrompt from "@/components/newsletter/NewsletterPrompt"
 import { PortalFooter } from "@/components/PortalFooter"
 import ProfileCompletionReminder from "@/components/profile/ProfileCompletionReminder"
 import HeaderBar from "@/components/Sidebar/HeaderBar"
@@ -50,10 +51,12 @@ function PortalShellFrame({
   children,
   isProfilePage,
   isCheckoutPage,
+  isApplicationPage,
 }: {
   children: React.ReactNode
   isProfilePage: boolean
   isCheckoutPage: boolean
+  isApplicationPage: boolean
 }) {
   const theme = useResolvedTheme()
   const shell = theme.layout?.portal_shell ?? "sidebar"
@@ -102,7 +105,7 @@ function PortalShellFrame({
         )}
         <div
           className={cn(
-            "relative flex min-h-0 flex-1 flex-col",
+            "group/page relative flex min-h-0 flex-1 flex-col",
             !floating && "bg-background",
           )}
         >
@@ -126,6 +129,9 @@ function PortalShellFrame({
               // `h-16`) gets its exact room after everything, the footer
               // included, so the footer rests flush against it with no gap.
               "max-lg:has-[[data-portal-bottom-bar]]:pb-16",
+              // Room to scroll the page's end clear of the floating
+              // newsletter card.
+              "lg:group-has-[[data-newsletter-prompt]]/page:pb-56",
             )}
           >
             {/* The page column grows to fill the viewport but never shrinks
@@ -149,6 +155,8 @@ function PortalShellFrame({
             </div>
             {footerText && <PortalFooter text={footerText} />}
           </main>
+          {/* Never over a purchase or an application form. */}
+          <NewsletterPrompt suppressed={isCheckoutPage || isApplicationPage} />
         </div>
       </SidebarInset>
     </>
@@ -169,17 +177,22 @@ export default function PortalShell({
     ((segments[2] === "shop" && Boolean(segments[3])) ||
       (segments[2] === "passes" && segments[3] === "buy"))
 
+  const isApplicationPage =
+    segments[0] === "portal" && segments[2] === "application"
+
   return (
     <Authentication>
-      <Providers>
-        <ConsentGate />
-        <PortalShellFrame
-          isProfilePage={isProfilePage}
-          isCheckoutPage={isCheckoutPage}
-        >
-          {children}
-        </PortalShellFrame>
-      </Providers>
+      <ConsentGate>
+        <Providers>
+          <PortalShellFrame
+            isProfilePage={isProfilePage}
+            isCheckoutPage={isCheckoutPage}
+            isApplicationPage={isApplicationPage}
+          >
+            {children}
+          </PortalShellFrame>
+        </Providers>
+      </ConsentGate>
     </Authentication>
   )
 }

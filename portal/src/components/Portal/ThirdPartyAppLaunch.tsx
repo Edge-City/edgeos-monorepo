@@ -140,18 +140,16 @@ export function ThirdPartyAppLaunch({
           </Button>
         </>
       ) : (
-        <>
-          <AppLaunchLoader>
-            <output className="text-sm font-medium">
-              {appName
-                ? t("sso.opening_named", {
-                    name: appName,
-                    defaultValue: "Opening {{name}}…",
-                  })
-                : t("sso.opening", { defaultValue: "Opening app…" })}
-            </output>
-          </AppLaunchLoader>
-        </>
+        <AppLaunchLoader>
+          <output className="text-sm font-medium">
+            {appName
+              ? t("sso.opening_named", {
+                  name: appName,
+                  defaultValue: "Opening {{name}}…",
+                })
+              : t("sso.opening", { defaultValue: "Opening app…" })}
+          </output>
+        </AppLaunchLoader>
       )}
     </div>
   )

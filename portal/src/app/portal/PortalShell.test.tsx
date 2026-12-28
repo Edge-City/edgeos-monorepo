@@ -18,6 +18,10 @@ vi.mock("@/components/profile/ProfileCompletionReminder", () => ({
 }))
 
 vi.mock("@/components/consent/ConsentGate", () => ({
+  default: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+}))
+
+vi.mock("@/components/newsletter/NewsletterPrompt", () => ({
   default: () => null,
 }))
 

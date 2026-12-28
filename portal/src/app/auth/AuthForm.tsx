@@ -2,16 +2,17 @@
 
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import Image from "next/image"
-import { useRouter, useSearchParams } from "next/navigation"
 import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { ApiError, AuthService } from "@/client"
+import { ApiError, AuthService, type ConsentPublic } from "@/client"
+import TermsStep from "@/components/consent/TermsStep"
 import { ButtonAnimated } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { dispatchAuthChange } from "@/hooks/useIsAuthenticated"
 import { isValidEmail, isValidLoginCode } from "@/lib/auth-validation"
 import { imageOptimization } from "@/lib/image-optimization"
 import { queryKeys } from "@/lib/query-keys"
-import { getSafeReturnTo } from "@/lib/safe-return-to"
+
 import { resolveThemeLogoUrl } from "@/lib/theme-logo"
 import { cn } from "@/lib/utils"
 import { useTenant } from "@/providers/tenantProvider"
@@ -19,10 +20,13 @@ import { useResolvedTheme } from "@/providers/themeProvider"
 
 export default function AuthForm({
   layout = "split",
+  terms,
 }: {
   /** `split` takes the right half next to the brand panel; `centered` and
    *  `minimal` fill their container. */
   layout?: "split" | "centered" | "minimal"
+  /** Terms the signed-in person still has to accept; shows that step. */
+  terms?: (ConsentPublic & { terms_version: string }) | null
 } = {}) {
   const { t } = useTranslation()
   const { tenantId, tenant } = useTenant()
@@ -31,8 +35,7 @@ export default function AuthForm({
   const logoUrl = resolveThemeLogoUrl(resolvedTheme, tenant?.logo_url)
   const loginHeadline = branding?.login_headline?.trim()
   const loginSubtitle = branding?.login_subtitle?.trim()
-  const router = useRouter()
-  const searchParams = useSearchParams()
+
   const queryClient = useQueryClient()
 
   const [email, setEmail] = useState("")
@@ -96,7 +99,7 @@ export default function AuthForm({
         timerRef.current = null
       }
       queryClient.invalidateQueries({ queryKey: queryKeys.profile.current })
-      router.replace(getSafeReturnTo(searchParams.get("redirect")) ?? "/portal")
+      dispatchAuthChange()
     },
     onError: (err) => {
       if (err instanceof ApiError) {
@@ -220,159 +223,171 @@ export default function AuthForm({
           )}
         </div>
         <div className="animate-auth-fade-in motion-reduce:animate-none">
-          <div className="text-center max-w-md mx-auto mb-4">
-            <h2
-              data-edgeos-part="page-title"
-              className="mt-6 text-3xl font-bold text-foreground"
-              style={{ textWrap: "balance" }}
-            >
-              {step === "email"
-                ? loginHeadline || t("auth.sign_up_or_log_in")
-                : t("auth.enter_verification_code")}
-            </h2>
-            <p
-              className="mt-2 text-sm text-muted-foreground"
-              style={{ textWrap: "balance" }}
-            >
-              {step === "email"
-                ? loginSubtitle || t("auth.welcome_message")
-                : t("auth.code_sent_to", { email })}
-            </p>
-          </div>
-
-          {step === "email" ? (
-            <form
-              className="mt-4 space-y-6 max-w-xs mx-auto"
-              onSubmit={handleSendCode}
-            >
-              <div>
-                <Input
-                  id="email"
-                  name="email"
-                  type="email"
-                  autoComplete="email"
-                  required
-                  placeholder={t("auth.email_placeholder")}
-                  value={email}
-                  onChange={(e) => {
-                    setEmail(e.target.value)
-                    setError("")
-                  }}
-                  disabled={isLoading}
-                  className="appearance-none rounded-md relative block w-full px-3 py-5 border border-border placeholder:text-muted-foreground text-foreground focus:outline-none focus:ring-ring focus:border-ring focus:z-10 sm:text-sm"
-                />
-              </div>
-              <ButtonAnimated
-                type="submit"
-                disabled={isLoading || !email}
-                className="group relative w-full flex justify-center py-2 px-4 border border-transparent text-sm font-medium rounded-md focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-ring disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {isLoading ? (
-                  <svg
-                    aria-hidden="true"
-                    className="animate-spin -ml-1 mr-3 h-5 w-5 text-current"
-                    xmlns="http://www.w3.org/2000/svg"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                  >
-                    <circle
-                      className="opacity-25"
-                      cx="12"
-                      cy="12"
-                      r="10"
-                      stroke="currentColor"
-                      strokeWidth="4"
-                    />
-                    <path
-                      className="opacity-75"
-                      fill="currentColor"
-                      d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-                    />
-                  </svg>
-                ) : (
-                  t("common.continue")
-                )}
-              </ButtonAnimated>
-            </form>
+          {terms ? (
+            <TermsStep
+              version={terms.terms_version}
+              termsUrl={terms.terms_url ?? null}
+              privacyUrl={terms.privacy_url ?? null}
+            />
           ) : (
-            <form
-              className="mt-4 space-y-6 max-w-xs mx-auto"
-              onSubmit={handleVerifyCode}
-            >
-              <div>
-                <Input
-                  id="code"
-                  name="code"
-                  type="text"
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  maxLength={6}
-                  placeholder="000000"
-                  value={code}
-                  onChange={(e) => {
-                    const val = e.target.value.replace(/\D/g, "").slice(0, 6)
-                    setCode(val)
-                    setError("")
-                  }}
-                  disabled={isLoading}
-                  autoFocus
-                  className="appearance-none rounded-md relative block w-full px-3 py-5 border border-border placeholder:text-muted-foreground text-foreground text-center text-2xl tracking-[0.5em] font-mono focus:outline-none focus:ring-ring focus:border-ring focus:z-10"
-                />
-              </div>
-              <ButtonAnimated
-                type="submit"
-                disabled={isLoading || code.length !== 6}
-                className="group relative w-full flex justify-center py-2 px-4 border border-transparent text-sm font-medium rounded-md focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-ring disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {isLoading ? (
-                  <svg
-                    aria-hidden="true"
-                    className="animate-spin -ml-1 mr-3 h-5 w-5 text-current"
-                    xmlns="http://www.w3.org/2000/svg"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                  >
-                    <circle
-                      className="opacity-25"
-                      cx="12"
-                      cy="12"
-                      r="10"
-                      stroke="currentColor"
-                      strokeWidth="4"
-                    />
-                    <path
-                      className="opacity-75"
-                      fill="currentColor"
-                      d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-                    />
-                  </svg>
-                ) : (
-                  t("common.verify")
-                )}
-              </ButtonAnimated>
-              <div className="flex flex-col items-center gap-2 text-sm text-muted-foreground">
-                {countdown > 0 ? (
-                  <p>{t("auth.resend_code_countdown", { countdown })}</p>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={handleResend}
-                    disabled={isLoading}
-                    className="text-foreground underline hover:text-foreground disabled:opacity-50"
-                  >
-                    {t("auth.resend_code")}
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={handleChangeEmail}
-                  disabled={isLoading}
-                  className="text-muted-foreground hover:text-foreground disabled:opacity-50"
+            <>
+              <div className="text-center max-w-md mx-auto mb-4">
+                <h2
+                  data-edgeos-part="page-title"
+                  className="mt-6 text-3xl font-bold text-foreground"
+                  style={{ textWrap: "balance" }}
                 >
-                  {t("auth.use_different_email")}
-                </button>
+                  {step === "email"
+                    ? loginHeadline || t("auth.sign_up_or_log_in")
+                    : t("auth.enter_verification_code")}
+                </h2>
+                <p
+                  className="mt-2 text-sm text-muted-foreground"
+                  style={{ textWrap: "balance" }}
+                >
+                  {step === "email"
+                    ? loginSubtitle || t("auth.welcome_message")
+                    : t("auth.code_sent_to", { email })}
+                </p>
               </div>
-            </form>
+
+              {step === "email" ? (
+                <form
+                  className="mt-4 space-y-6 max-w-xs mx-auto"
+                  onSubmit={handleSendCode}
+                >
+                  <div>
+                    <Input
+                      id="email"
+                      name="email"
+                      type="email"
+                      autoComplete="email"
+                      required
+                      placeholder={t("auth.email_placeholder")}
+                      value={email}
+                      onChange={(e) => {
+                        setEmail(e.target.value)
+                        setError("")
+                      }}
+                      disabled={isLoading}
+                      className="appearance-none rounded-md relative block w-full px-3 py-5 border border-border placeholder:text-muted-foreground text-foreground focus:outline-none focus:ring-ring focus:border-ring focus:z-10 sm:text-sm"
+                    />
+                  </div>
+                  <ButtonAnimated
+                    type="submit"
+                    disabled={isLoading || !email}
+                    className="group relative w-full flex justify-center py-2 px-4 border border-transparent text-sm font-medium rounded-md focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-ring disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    {isLoading ? (
+                      <svg
+                        aria-hidden="true"
+                        className="animate-spin -ml-1 mr-3 h-5 w-5 text-current"
+                        xmlns="http://www.w3.org/2000/svg"
+                        fill="none"
+                        viewBox="0 0 24 24"
+                      >
+                        <circle
+                          className="opacity-25"
+                          cx="12"
+                          cy="12"
+                          r="10"
+                          stroke="currentColor"
+                          strokeWidth="4"
+                        />
+                        <path
+                          className="opacity-75"
+                          fill="currentColor"
+                          d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+                        />
+                      </svg>
+                    ) : (
+                      t("common.continue")
+                    )}
+                  </ButtonAnimated>
+                </form>
+              ) : (
+                <form
+                  className="mt-4 space-y-6 max-w-xs mx-auto"
+                  onSubmit={handleVerifyCode}
+                >
+                  <div>
+                    <Input
+                      id="code"
+                      name="code"
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      maxLength={6}
+                      placeholder="000000"
+                      value={code}
+                      onChange={(e) => {
+                        const val = e.target.value
+                          .replace(/\D/g, "")
+                          .slice(0, 6)
+                        setCode(val)
+                        setError("")
+                      }}
+                      disabled={isLoading}
+                      autoFocus
+                      className="appearance-none rounded-md relative block w-full px-3 py-5 border border-border placeholder:text-muted-foreground text-foreground text-center text-2xl tracking-[0.5em] font-mono focus:outline-none focus:ring-ring focus:border-ring focus:z-10"
+                    />
+                  </div>
+                  <ButtonAnimated
+                    type="submit"
+                    disabled={isLoading || code.length !== 6}
+                    className="group relative w-full flex justify-center py-2 px-4 border border-transparent text-sm font-medium rounded-md focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-ring disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    {isLoading ? (
+                      <svg
+                        aria-hidden="true"
+                        className="animate-spin -ml-1 mr-3 h-5 w-5 text-current"
+                        xmlns="http://www.w3.org/2000/svg"
+                        fill="none"
+                        viewBox="0 0 24 24"
+                      >
+                        <circle
+                          className="opacity-25"
+                          cx="12"
+                          cy="12"
+                          r="10"
+                          stroke="currentColor"
+                          strokeWidth="4"
+                        />
+                        <path
+                          className="opacity-75"
+                          fill="currentColor"
+                          d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+                        />
+                      </svg>
+                    ) : (
+                      t("common.verify")
+                    )}
+                  </ButtonAnimated>
+                  <div className="flex flex-col items-center gap-2 text-sm text-muted-foreground">
+                    {countdown > 0 ? (
+                      <p>{t("auth.resend_code_countdown", { countdown })}</p>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={handleResend}
+                        disabled={isLoading}
+                        className="text-foreground underline hover:text-foreground disabled:opacity-50"
+                      >
+                        {t("auth.resend_code")}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={handleChangeEmail}
+                      disabled={isLoading}
+                      className="text-muted-foreground hover:text-foreground disabled:opacity-50"
+                    >
+                      {t("auth.use_different_email")}
+                    </button>
+                  </div>
+                </form>
+              )}
+            </>
           )}
         </div>
       </div>

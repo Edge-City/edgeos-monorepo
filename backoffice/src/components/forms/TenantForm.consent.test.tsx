@@ -37,6 +37,8 @@ const tenant = {
   landing_mode: "portal" as const,
   consent_terms_version: "v1",
   consent_terms_url: "https://example.com/terms",
+  consent_privacy_url: null,
+  newsletter_url: null,
   deleted: false,
 }
 
@@ -109,6 +111,28 @@ describe("TenantForm consent fields", () => {
     const body = update.mock.calls[0][0].requestBody
     expect(body).not.toHaveProperty("consent_terms_version")
     expect(body).not.toHaveProperty("consent_terms_url")
+    expect(body).not.toHaveProperty("consent_privacy_url")
+    expect(body).not.toHaveProperty("newsletter_url")
+  })
+
+  it("saves the privacy and newsletter URLs", async () => {
+    mockUseAuth.mockReturnValue({ isAdmin: true, isSuperadmin: false })
+    const user = userEvent.setup()
+    renderForm()
+    await user.type(
+      screen.getByPlaceholderText("https://example.com/privacy"),
+      "https://example.com/privacy",
+    )
+    await user.type(
+      screen.getByPlaceholderText("https://news.example.com"),
+      "https://news.example.com",
+    )
+    await user.click(screen.getByRole("button", { name: /save changes/i }))
+    await waitFor(() => expect(update).toHaveBeenCalled())
+    expect(update.mock.calls[0][0].requestBody).toMatchObject({
+      consent_privacy_url: "https://example.com/privacy",
+      newsletter_url: "https://news.example.com",
+    })
   })
 
   it("blocks saving a non-https link", async () => {
