@@ -912,7 +912,7 @@ function SearchStage({
             id="kiosk-search"
             name="kiosk-search"
             className="h-16 pl-14 text-xl"
-            placeholder="Name or email"
+            placeholder="Name"
             autoComplete="off"
             autoCorrect="off"
             spellCheck={false}
