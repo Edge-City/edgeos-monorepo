@@ -77,12 +77,12 @@
     "privacy_link": "Privacy Policy",
     "sign_out": "Sign out",
     "error_stale": "The terms changed. Please review them again.",
-    "error_reauth": "Please sign in again.",
     "error_generic": "Couldn't save. Please try again."
   },
   "newsletter": {
     "prompt": "Hey! Looks like {{email}} isn't signed up for the main {{tenant}} newsletter on Substack. Want to subscribe?",
     "close": "Close",
+    "error_reauth": "Please sign in again.",
     "link": "{{tenant}} on Substack ↗"
   },
   "portal": {

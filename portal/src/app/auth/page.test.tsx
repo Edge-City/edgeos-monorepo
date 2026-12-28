@@ -135,17 +135,13 @@ describe("login page terms step", () => {
     )
   })
 
-  it.each([
-    ["reauth_required", "Please sign in again."],
-    ["something_else", "Couldn't save. Please try again."],
-  ])("explains a %s failure", async (code, message) => {
-    mocks.submitConsent.mockRejectedValue(conflict(code))
+  it("says when the answer could not be saved", async () => {
+    mocks.submitConsent.mockRejectedValue(new Error("down"))
     renderWithQueryClient(<AuthPage />)
     fireEvent.click(await box())
     fireEvent.click(cont())
-    expect((await screen.findByText(message)).getAttribute("role")).toBe(
-      "alert",
-    )
+    const message = await screen.findByText("Couldn't save. Please try again.")
+    expect(message.getAttribute("role")).toBe("alert")
     expect(mocks.replace).not.toHaveBeenCalled()
   })
 

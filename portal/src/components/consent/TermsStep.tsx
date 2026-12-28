@@ -11,7 +11,7 @@ import { conflictCode } from "@/lib/conflict-code"
 import { queryKeys } from "@/lib/query-keys"
 import { useTenant } from "@/providers/tenantProvider"
 
-type TermsError = "stale" | "reauth" | "generic"
+type TermsError = "stale" | "generic"
 
 const LINK_CLASS =
   "rounded-sm text-primary underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
@@ -61,8 +61,6 @@ export default function TermsStep({
         setError("stale")
         setCheckedVersion(null)
         refreshProfile()
-      } else if (code === "reauth_required") {
-        setError("reauth")
       } else {
         setError("generic")
         // The terms may have been switched off: the refetch moves on if so.

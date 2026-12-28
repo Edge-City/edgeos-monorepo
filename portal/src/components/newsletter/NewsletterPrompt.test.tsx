@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { ApiError } from "@/client"
 import "@/i18n/config"
 import { renderWithQueryClient } from "@/test/query"
 import NewsletterPrompt, {
@@ -12,7 +13,10 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock("@/client", () => ({
-  ApiError: class ApiError extends Error {},
+  ApiError: class ApiError extends Error {
+    status = 409
+    body = { detail: { code: "reauth_required" } }
+  },
   HumansService: { submitNewsletter: mocks.submit },
 }))
 vi.mock("@/hooks/useAuth", () => ({
@@ -87,16 +91,17 @@ describe("NewsletterPrompt", () => {
     expect(actions()).toEqual(["seen"])
   })
 
-  it("says when yes could not be saved and can still be closed", async () => {
+  it.each([
+    ["Couldn't save. Please try again.", new Error("down")],
+    ["Please sign in again.", new (ApiError as unknown as new () => Error)()],
+  ])("says %s when yes fails and can still be closed", async (text, error) => {
     mocks.submit.mockImplementation(({ requestBody }) =>
-      requestBody.action === "yes"
-        ? Promise.reject(new Error("down"))
-        : Promise.resolve(),
+      requestBody.action === "yes" ? Promise.reject(error) : Promise.resolve(),
     )
     renderWithQueryClient(<NewsletterPrompt suppressed={false} />)
     await open()
     click("Yes")
-    await screen.findByText("Couldn't save. Please try again.")
+    await screen.findByText(text)
     click("Close")
     expect(screen.queryByText(TEXT)).toBeNull()
   })

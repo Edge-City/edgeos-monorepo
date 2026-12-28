@@ -92,7 +92,7 @@ export default function NewsletterPrompt({
             {subscribe.isError &&
               t(
                 conflictCode(subscribe.error) === "reauth_required"
-                  ? "consent.error_reauth"
+                  ? "newsletter.error_reauth"
                   : "consent.error_generic",
               )}
           </div>
