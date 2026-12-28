@@ -1,0 +1,135 @@
+"use client"
+
+import { useMutation } from "@tanstack/react-query"
+import { X } from "lucide-react"
+import { useEffect, useId, useState } from "react"
+import { useTranslation } from "react-i18next"
+import { HumansService } from "@/client"
+import { Button } from "@/components/ui/button"
+import useAuth from "@/hooks/useAuth"
+import { conflictCode } from "@/lib/conflict-code"
+import { useTenant } from "@/providers/tenantProvider"
+
+/** Lets the page settle, and gives the live region time to be registered
+ *  before content lands in it, so screen readers announce it. */
+export const NEWSLETTER_PROMPT_DELAY_MS = 500
+
+const send = (action: "seen" | "yes" | "no") =>
+  HumansService.submitNewsletter({ requestBody: { action } })
+
+/**
+ * The one-time newsletter question: a small non-modal card that takes its own
+ * space at the bottom of the screen on phones and floats in the corner on
+ * desktop. It is marked seen as soon as it shows, so it stays up for this
+ * visit from its own state, whatever the profile says afterwards.
+ *
+ * `suppressed` hides it where someone is in the middle of a task.
+ */
+export default function NewsletterPrompt({
+  suppressed,
+}: {
+  suppressed: boolean
+}) {
+  const { t } = useTranslation()
+  const { user } = useAuth()
+  const { tenant } = useTenant()
+  const textId = useId()
+  const [shownEmail, setShownEmail] = useState<string | null>(null)
+  const [closed, setClosed] = useState(false)
+
+  // Fire and forget: `seen` and `no` never hold anyone up.
+  const { mutate: record } = useMutation({ mutationFn: send })
+  const subscribe = useMutation({
+    mutationFn: () => send("yes"),
+    onSuccess: () => setClosed(true),
+  })
+
+  const email = user?.newsletter?.ask ? user.newsletter.email : null
+
+  useEffect(() => {
+    if (!email || suppressed || shownEmail) return
+    const timer = setTimeout(() => {
+      setShownEmail(email)
+      record("seen")
+    }, NEWSLETTER_PROMPT_DELAY_MS)
+    return () => clearTimeout(timer)
+  }, [email, suppressed, shownEmail, record])
+
+  const visible = shownEmail !== null && !closed && !suppressed
+
+  return (
+    <div aria-live="polite">
+      {visible && (
+        <section
+          data-newsletter-prompt=""
+          aria-labelledby={textId}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") setClosed(true)
+          }}
+          className={[
+            "portal-theme-card relative border-t bg-card p-4 text-card-foreground",
+            "lg:fixed lg:bottom-4 lg:right-4 lg:z-40 lg:w-80 lg:rounded-lg lg:border lg:shadow-lg",
+            // Clear of a page's fixed mobile bottom bar and of the floating
+            // help button.
+            "max-lg:[body:has([data-portal-bottom-bar])_&]:mb-16",
+            "max-lg:[body:has([data-portal-help-button])_&]:pr-20",
+            "lg:[body:has([data-portal-help-button])_&]:bottom-20",
+          ].join(" ")}
+        >
+          <p
+            id={textId}
+            className="pr-8 text-sm leading-snug [overflow-wrap:anywhere]"
+          >
+            {t("newsletter.prompt", {
+              email: shownEmail,
+              tenant: tenant?.name ?? "",
+            })}
+          </p>
+          <div
+            role="alert"
+            className="mt-2 text-sm text-destructive empty:hidden"
+          >
+            {subscribe.isError &&
+              t(
+                conflictCode(subscribe.error) === "reauth_required"
+                  ? "consent.error_reauth"
+                  : "consent.error_generic",
+              )}
+          </div>
+          <div className="mt-3 flex gap-2">
+            <Button
+              type="button"
+              size="sm"
+              className="min-w-16"
+              disabled={subscribe.isPending}
+              onClick={() => subscribe.mutate()}
+            >
+              {t("common.yes")}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="min-w-16"
+              disabled={subscribe.isPending}
+              onClick={() => {
+                record("no")
+                setClosed(true)
+              }}
+            >
+              {t("common.no")}
+            </Button>
+          </div>
+          <button
+            type="button"
+            aria-label={t("newsletter.close")}
+            onClick={() => setClosed(true)}
+            className="absolute right-2 top-2 rounded-sm p-1.5 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring max-lg:[body:has([data-portal-help-button])_&]:right-3"
+          >
+            <X className="size-4" aria-hidden="true" />
+          </button>
+        </section>
+      )}
+    </div>
+  )
+}

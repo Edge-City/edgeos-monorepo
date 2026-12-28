@@ -57,18 +57,7 @@
     "buy_tickets": "购买门票"
   },
   "consent": {
-    "title": "[PLACEHOLDER] Welcome to {{tenant}}",
-    "description": "[PLACEHOLDER] Please review and accept the terms to continue.",
-    "terms_label": "[PLACEHOLDER] Accept the {{tenant}} terms",
-    "terms_link": "[PLACEHOLDER] Read the terms (opens in a new tab)",
-    "updates_label": "[PLACEHOLDER] Send me {{tenant}} updates by email",
-    "updates_hint": "[PLACEHOLDER] Optional.",
-    "continue": "接受并继续",
-    "saving": "[PLACEHOLDER] Saving…",
-    "sign_out": "退出登录",
-    "error_stale": "[PLACEHOLDER] The terms were updated while this page was open. Please review and accept them again.",
-    "error_reauth": "[PLACEHOLDER] Please sign in again to continue.",
-    "error_generic": "[PLACEHOLDER] Something went wrong saving your choice. Please try again."
+    "sign_out": "退出登录"
   },
   "portal": {
     "complete_profile_title": "完善个人资料",
