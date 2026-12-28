@@ -144,7 +144,7 @@ export function ApplyWithAi({
       {unanswered.length > 0 && (
         <output className="order-last block max-w-prose text-right text-sm text-heading-secondary break-words">
           {t("apply_ai.skipped", {
-            names: unanswered.map((s) => s.name).join(", "),
+            fields: unanswered.map((s) => s.name).join(", "),
           })}
         </output>
       )}
