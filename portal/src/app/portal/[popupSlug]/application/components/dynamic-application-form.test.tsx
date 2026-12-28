@@ -48,6 +48,7 @@ vi.mock("@/components/ui/button", () => ({
 }))
 
 vi.mock("./progress-bar", () => ({ ProgressBar: () => null }))
+vi.mock("./apply-with-ai", () => ({ ApplyWithAi: () => null }))
 
 const schema: ApplicationFormSchema = {
   base_fields: {},
