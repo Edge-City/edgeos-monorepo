@@ -23,6 +23,11 @@ const ResourceMenuItem = ({
 }: ResourceMenuItemProps) => {
   const { t } = useTranslation()
   const { status } = resource
+  // The visible chip is part of the entry's accessible name.
+  const label =
+    typeof resource.value === "string"
+      ? `${resource.name}, ${resource.value}`
+      : resource.name
 
   const handleClick = () => {
     if (status === "active" && resource.path) {
@@ -61,7 +66,7 @@ const ResourceMenuItem = ({
       disabled={isDisabled}
       isActive={isActive}
       aria-current={isActive ? "page" : undefined}
-      aria-label={resource.name}
+      aria-label={label}
       onClick={handleClick}
       className={cn(isGroup ? "py-2" : "py-5", level > 0 && "pl-6")}
     >
@@ -78,7 +83,15 @@ const ResourceMenuItem = ({
         <Lock className="ml-auto size-3.5 text-sidebar-foreground/70 group-data-[collapsible=icon]:hidden" />
       )}
       {resource.value && (
-        <span className={cn("ml-auto rounded-full px-2 py-1 text-xs", color)}>
+        <span
+          className={cn(
+            "ml-auto shrink-0 rounded-full px-2 py-1 text-xs group-data-[collapsible=icon]:hidden",
+            // Status tints are unreadable on the active entry's primary fill.
+            isActive
+              ? "bg-sidebar-primary-foreground text-sidebar-primary"
+              : color,
+          )}
+        >
           {resource.value}
         </span>
       )}

@@ -40,7 +40,7 @@ export default function PortalTopNav() {
         className="no-scrollbar flex min-w-0 flex-1 items-center gap-1 overflow-x-auto"
       >
         {links.map((resource) => {
-          const isActive = resource.path === pathname
+          const isActive = resource.path?.split("?")[0] === pathname
           const Icon = resource.icon
           return (
             <button

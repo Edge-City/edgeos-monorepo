@@ -12,6 +12,7 @@ import {
 } from "lucide-react"
 import { useSearchParams } from "next/navigation"
 import { useTranslation } from "react-i18next"
+import { shouldRedirectToStatus } from "@/app/portal/[popupSlug]/application/lib/shouldRedirectToStatus"
 import { OpenClaw } from "@/components/Icons/OpenClaw"
 import { buildEndedResources } from "@/hooks/endedResources"
 import useAuth from "@/hooks/useAuth"
@@ -113,7 +114,9 @@ const useResources = () => {
   const directFlows = usePortalDirectSalesFlows(popupId).data ?? []
   const upsaleFlows = usePortalUpsaleFlows(popupId).data ?? []
   const primaryFlowSlug = usePortalPrimarySalesFlow(city?.slug).data?.flow_slug
-  const { doors } = useGatheringDoors(city?.id ? String(city.id) : null)
+  const { doors, isLoading: doorsLoading } = useGatheringDoors(
+    city?.id ? String(city.id) : null,
+  )
   // Named only when there is more than one way in. With a single door the
   // sidebar has nothing to disambiguate and saying its name would be noise.
   const doorName =
@@ -160,6 +163,31 @@ const useResources = () => {
     path: popupRoot,
     group: "commerce",
   }
+  // The one application the sidebar can speak for: the named way in, or the
+  // only one there is. Several with none named is the home page's to list.
+  const door = flowId
+    ? doors.find((item) => item.flowId === flowId || item.slug === flowId)
+    : doors.length === 1
+      ? doors[0]
+      : undefined
+  // Same as the home page: with a single way in, holding a ticket reads as
+  // accepted whatever the application says.
+  const applicationStatus =
+    hasTicketAccess && doors.length === 1 && door?.application
+      ? "accepted"
+      : door?.application?.status
+  // Home where people apply: it carries where their application stands.
+  const applicantHome: Resource = {
+    ...homeResource,
+    path: `${popupRoot}${flowQuery}`,
+    ...(applicationStatus && {
+      applicationStatus,
+      value:
+        applicationStatus === "pending_fee"
+          ? t("status.pending_fee")
+          : t(`portal.door_status.${applicationStatus.replace(" ", "_")}`),
+    }),
+  }
 
   if (isPopupEnded(city)) {
     const resources = buildEndedResources({
@@ -169,7 +197,14 @@ const useResources = () => {
       canShareReferrals,
     })
     resources[0].path = overviewPath
-    if (hasCustomHome) resources.unshift(homeResource)
+    if (nobodyApplies) {
+      if (hasCustomHome) resources.unshift(homeResource)
+    } else {
+      // The form is closed. Without a custom home the first row is just the
+      // home page, so Home takes its place.
+      if (!hasCustomHome) resources.shift()
+      resources.unshift(applicantHome)
+    }
     return { resources, doorName: null, permissionsLoading }
   }
 
@@ -272,8 +307,33 @@ const useResources = () => {
 
   if (isCompanion) {
     const companionEventsVisible = hasPopupAccess && eventsEnabled
+    // Without a custom home the companion view is the home page itself, so
+    // one row serves both.
+    const companionHome: Resource = {
+      ...homeResource,
+      path: `${popupRoot}${flowQuery}`,
+      ...(!hasCustomHome && { value: t("sidebar.companion") }),
+    }
+    const companionStatus: Resource[] = hasCustomHome
+      ? [
+          {
+            name: t("sidebar.companion"),
+            icon: Users,
+            status: "active",
+            path: `${overviewPath}${flowQuery}`,
+            group: "commerce",
+            children: [
+              {
+                name: t("sidebar.status"),
+                status: "inactive",
+                value: "companion",
+              },
+            ],
+          },
+        ]
+      : []
     const resources: Resource[] = [
-      ...(hasCustomHome ? [homeResource] : []),
+      companionHome,
       {
         name: t("sidebar.passes"),
         icon: Ticket,
@@ -281,20 +341,7 @@ const useResources = () => {
         path: `/portal/${city.slug}/passes`,
         group: "commerce",
       },
-      {
-        name: t("sidebar.companion"),
-        icon: Users,
-        status: "active",
-        path: `${overviewPath}${flowQuery}`,
-        group: "commerce",
-        children: [
-          {
-            name: t("sidebar.status"),
-            status: "inactive",
-            value: "companion",
-          },
-        ],
-      },
+      ...companionStatus,
       {
         name: t("sidebar.orders"),
         icon: ReceiptText,
@@ -334,13 +381,27 @@ const useResources = () => {
     return { resources, doorName: null, permissionsLoading }
   }
 
+  // The form sends resolved applications and ticket holders elsewhere, and
+  // without a flow it can only open the single listed one. No row that bounces.
+  const entrySlug = door?.slug ?? flowId
+  const formFlow = flowId ?? (door && !door.slug ? door.flowId : null)
+  const canOpenForm =
+    !doorsLoading &&
+    (door
+      ? !shouldRedirectToStatus(door.application?.status)
+      : flowId !== null) &&
+    !(hasTicketAccess && entrySlug === primaryFlowSlug)
+
   const resources: Resource[] = [
-    ...(hasCustomHome ? [homeResource] : []),
+    applicantHome,
     {
       name: t("sidebar.application"),
       icon: FileText,
-      status: "active",
-      path: `${overviewPath}${flowQuery}`,
+      // A custom home takes the root, so this row keeps the status page.
+      status: hasCustomHome || canOpenForm ? "active" : "hidden",
+      path: hasCustomHome
+        ? `${overviewPath}${flowQuery}`
+        : `${popupRoot}/application${formFlow ? `?flow=${formFlow}` : ""}`,
       group: "commerce",
     },
     {

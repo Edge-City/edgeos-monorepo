@@ -437,6 +437,8 @@ describe("ResourcesMenu", () => {
   })
 
   it("hides a standalone groups block and the separator until the person has a group for this popup", () => {
+    // Home is always offered, so take it out to see the groups block alone.
+    resourcesFilter = (resource) => resource.name !== "Home"
     configuredSidebar = {
       layout: [{ id: "standalone-groups", type: "item", resource: "groups" }],
     }
@@ -694,6 +696,50 @@ describe("ResourcesMenu", () => {
         .closest("section")
         ?.getAttribute("aria-labelledby"),
     ).toBeNull()
+  })
+
+  it.each([
+    [
+      "a section",
+      {
+        id: "general",
+        type: "section" as const,
+        title: "General",
+        items: ["application", "passes"],
+      },
+    ],
+    [
+      "a standalone item",
+      { id: "apply", type: "item" as const, resource: "application" },
+    ],
+  ])("adds Home before Application in a saved layout listing it in %s", (_, block) => {
+    configuredSidebar = { layout: [block] }
+
+    render(<ResourcesMenu />)
+
+    expect(
+      screen
+        .getAllByRole("link")
+        .slice(0, 2)
+        .map((link) => link.textContent),
+    ).toEqual(["Home", "Application"])
+  })
+
+  it("highlights an entry whose link carries a flow", () => {
+    navigation.pathname = "/portal/summit/application"
+    resourcesFilter = (resource) => resource.name === "Application"
+    const application = resources[1]
+    const path = application.path
+    application.path = "/portal/summit/application?flow=volunteer-1"
+
+    render(<ResourcesMenu />)
+
+    expect(
+      screen
+        .getByRole("link", { name: "Application" })
+        .getAttribute("aria-current"),
+    ).toBe("page")
+    application.path = path
   })
 
   it("closes the mobile sheet and navigates when an item is clicked", () => {

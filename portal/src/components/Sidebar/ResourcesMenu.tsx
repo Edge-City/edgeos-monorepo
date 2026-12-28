@@ -29,7 +29,7 @@ import SidebarExternalLink, {
 import ResourceMenuItem from "./StatusResource/ResourceMenuItem"
 
 const statusColor = (status: string) => {
-  if (status === "pending") return "bg-warning-muted text-warning"
+  if (status === "pending_fee") return "bg-warning-muted text-warning"
   if (status === "in review") return "bg-info-muted text-info"
   if (status === "accepted") return "bg-success-muted text-success"
   if (status === "rejected") return "bg-destructive/15 text-destructive"
@@ -38,6 +38,41 @@ const statusColor = (status: string) => {
 }
 
 const resourceGroups: ResourceGroup[] = ["commerce", "checkouts", "community"]
+
+type SidebarBlock =
+  | {
+      id: string
+      type: "section"
+      title?: string
+      group?: "commerce" | "checkouts" | "community"
+      items: string[]
+      links?: { id: string; label: string; url: string }[]
+    }
+  | { id: string; type: "item"; resource: string }
+
+// Layouts saved before Home was always offered may not list it. It goes first
+// in the section that holds Application, or else at the top.
+const withHome = (layout: SidebarBlock[]): SidebarBlock[] => {
+  const lists = (block: SidebarBlock, key: string) =>
+    block.type === "section"
+      ? block.items.includes(key)
+      : block.resource === key
+  if (layout.some((block) => lists(block, "home"))) return layout
+  const index = layout.findIndex((block) => lists(block, "application"))
+  const target = layout[index]
+  if (target?.type === "section") {
+    return layout.with(index, {
+      ...target,
+      items: ["home", ...target.items],
+    })
+  }
+  const at = Math.max(index, 0)
+  return [
+    ...layout.slice(0, at),
+    { id: "sidebar-home", type: "item", resource: "home" },
+    ...layout.slice(at),
+  ]
+}
 
 const ResourceItem: React.FC<{
   resource: Resource
@@ -48,7 +83,8 @@ const ResourceItem: React.FC<{
 }> = ({ resource, level = 0, onNavigate, pathname, hiddenItems = [] }) => {
   const { t } = useTranslation()
 
-  const isActive = resource.path === pathname
+  // Paths may carry `?flow=`; the pathname never does.
+  const isActive = resource.path?.split("?")[0] === pathname
 
   return (
     <SidebarMenuItem>
@@ -57,7 +93,9 @@ const ResourceItem: React.FC<{
           <ResourceMenuItem
             resource={resource}
             level={level}
-            color={statusColor(resource.value as string)}
+            color={statusColor(
+              resource.applicationStatus ?? (resource.value as string),
+            )}
             onNavigate={onNavigate}
             isActive={isActive}
           />
@@ -106,17 +144,7 @@ const ResourcesMenu = () => {
   const city = useCityProvider().getCity()
   const sidebarConfig = city?.sidebar_config as
     | {
-        layout?: (
-          | {
-              id: string
-              type: "section"
-              title?: string
-              group?: "commerce" | "checkouts" | "community"
-              items: string[]
-              links?: SidebarExternalLinkConfig[]
-            }
-          | { id: string; type: "item"; resource: string }
-        )[]
+        layout?: SidebarBlock[]
         hidden_items?: string[]
       }
     | null
@@ -160,8 +188,11 @@ const ResourcesMenu = () => {
   }
 
   const hiddenItems = sidebarConfig?.hidden_items ?? []
-  const configuredLayout = sidebarConfig?.layout
   const apps = sidebarApps(city?.sidebar_config)
+  const configuredLayout =
+    sidebarConfig?.layout && city?.takes_applications !== false
+      ? withHome(sidebarConfig.layout)
+      : sidebarConfig?.layout
 
   const renderResourceSection = (group: ResourceGroup) => {
     const groupResources = resources.filter(
