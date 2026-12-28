@@ -1,29 +1,28 @@
 import csv
 import io
 import uuid
-from datetime import datetime
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock
 
 import pytest
-from sqlalchemy import text
+from sqlalchemy import delete
 
 from app.api.access.introspection import SCOPE_ROUTES_REGISTRY
 from app.api.application.models import Applications
 from app.api.group.models import GroupLeaders, GroupMembers, Groups
-from app.api.human.models import Humans
+from app.api.human.models import Humans, NewsletterContact, NewsletterPrompt
 from app.api.human.schemas import (
     HumanCreate,
     HumanProfileUpdate,
     HumanUpdate,
-    UpdatesOptIn,
 )
 from app.core.security import create_access_token
-from app.main import application
-from app.services.subscriber_lookup import get_subscriber_lookup
 from tests._flow_helpers import application_flow_id, group_flow_id
 
 ME = "/api/v1/humans/me"
-EXPORT = "/api/v1/humans/updates-opt-in/export"
+ADMIN = "/api/v1/humans/newsletter"
+EXPORT = ADMIN + "/queue.csv"
 URL = "https://example.com/terms"
 
 
@@ -33,7 +32,17 @@ def auth(token):
 
 @pytest.fixture
 def person(db, tenant_a):
-    previous = tenant_a.consent_terms_version, tenant_a.consent_terms_url
+    settings = (
+        "consent_terms_version",
+        "consent_terms_url",
+        "consent_privacy_url",
+        "newsletter_url",
+        "newsletter_list_updated_at",
+        "newsletter_opt_outs_updated_at",
+    )
+    previous = {key: getattr(tenant_a, key) for key in settings}
+    tenant_a.consent_privacy_url = "https://example.com/privacy"
+    tenant_a.newsletter_url = "https://example.com/news"
     tenant_a.consent_terms_version = "v1"
     tenant_a.consent_terms_url = URL
     human = Humans(
@@ -45,7 +54,11 @@ def person(db, tenant_a):
     db.commit()
     yield human
     db.rollback()
-    tenant_a.consent_terms_version, tenant_a.consent_terms_url = previous
+    db.refresh(tenant_a)
+    for key, value in previous.items():
+        setattr(tenant_a, key, value)
+    for table in (NewsletterContact, NewsletterPrompt):
+        db.execute(delete(table).where(table.tenant_id == tenant_a.id))
     db.delete(human)
     db.commit()
 
@@ -59,140 +72,293 @@ def headers(person):
     )
 
 
-def submit(client, headers, choice, version="v1"):
+@pytest.fixture
+def admin(admin_token_tenant_a):
+    return auth(admin_token_tenant_a)
+
+
+def submit(client, headers, version="v1"):
     return client.post(
-        f"{ME}/consent",
-        headers=headers,
-        json={"terms_version": version, "updates_opt_in": choice},
+        f"{ME}/consent", headers=headers, json={"terms_version": version}
     )
+
+
+def action(client, headers, value):
+    return client.post(f"{ME}/newsletter", headers=headers, json={"action": value})
+
+
+def upload(client, admin, kind, *emails):
+    data = "\ufeffName,EMAIL\r\n" + "".join(f"Test,{email}\r\n" for email in emails)
+    response = client.post(
+        f"{ADMIN}/{kind}", headers=admin, files={"file": ("data.csv", data)}
+    )
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def prompt(client, headers):
+    return client.get(ME, headers=headers).json()["newsletter"]
+
+
+SKIP = {"ask": False, "email": None}
 
 
 def test_first_login_and_idempotent_acceptance(client, headers):
-    consent = client.get(ME, headers=headers).json()["consent"]
-    assert consent == {
+    assert client.get(ME, headers=headers).json()["consent"] == {
         "terms_version": "v1",
         "terms_url": URL,
+        "privacy_url": "https://example.com/privacy",
         "terms_accepted_version": None,
         "terms_accepted_at": None,
-        "updates_opt_in": "not_asked",
-        "updates_opt_in_at": None,
-        "updates_opt_in_source": None,
         "needs_terms": True,
-        "ask_updates": True,
     }
-    accepted = submit(client, headers, True).json()
+    accepted = submit(client, headers).json()
     assert accepted["terms_accepted_version"] == "v1"
-    assert accepted["updates_opt_in"] == "yes"
-    assert accepted["updates_opt_in_source"] == "portal_terms_prompt"
-    assert not accepted["needs_terms"] and not accepted["ask_updates"]
-    assert accepted["updates_opt_in_at"] == accepted["terms_accepted_at"]
+    assert not accepted["needs_terms"]
     assert datetime.fromisoformat(accepted["terms_accepted_at"]).tzinfo is not None
-    assert submit(client, headers, True).json() == accepted
+    assert submit(client, headers).json() == accepted
     assert client.get(ME, headers=headers).json()["consent"] == accepted
-    changed = submit(client, headers, False).json()
-    assert changed["updates_opt_in"] == "no"
-    assert changed["terms_accepted_at"] == accepted["terms_accepted_at"]
 
 
-def test_decline_survives_new_terms(client, headers, tenant_a, admin_token_tenant_a):
-    declined = submit(client, headers, False).json()
-    assert declined["updates_opt_in"] == "no"
-    assert not declined["ask_updates"]
-    path = f"/api/v1/tenants/{tenant_a.id}"
-    admin = auth(admin_token_tenant_a)
-    invalid = client.patch(
-        path, headers=admin, json={"consent_terms_url": "http://example.com"}
+@pytest.mark.parametrize("kind", ["subscribers", "opt-outs"])
+def test_both_lists_required(client, db, tenant_a, person, headers, admin, kind):
+    assert submit(client, headers).status_code == 200
+    assert prompt(client, headers) == SKIP
+    other = "other@example.com"
+    assert not upload(client, admin, kind, other)["ready"]
+    assert prompt(client, headers) == SKIP
+    remaining = "subscribers" if kind == "opt-outs" else "opt-outs"
+    assert upload(client, admin, remaining, "second@example.com")["ready"]
+    assert prompt(client, headers) == {"ask": True, "email": person.email}
+    db.refresh(tenant_a)
+    tenant_a.newsletter_url = None
+    db.commit()
+    assert prompt(client, headers) == SKIP
+    tenant_a.newsletter_url = "https://example.com/news"
+    tenant_a.newsletter_list_updated_at = datetime.now(UTC) - timedelta(days=15)
+    db.commit()
+    assert not client.get(ADMIN, headers=admin).json()["ready"]
+    assert prompt(client, headers) == SKIP
+
+
+def test_subscriber_history(client, headers, admin, person):
+    upload(client, admin, "opt-outs")
+    submit(client, headers)
+    email = person.email
+    status = upload(client, admin, "subscribers", email, email.upper())
+    assert status["subscribers"] == 1 and status["opted_out"] == 0
+    assert prompt(client, headers) == SKIP
+    status = upload(client, admin, "subscribers", "other@example.com")
+    assert status["opted_out"] == 1
+    assert prompt(client, headers) == SKIP
+    status = upload(client, admin, "subscribers", email, "other@example.com")
+    assert status["subscribers"] == 2 and status["opted_out"] == 0
+    assert prompt(client, headers) == SKIP
+    upload(client, admin, "opt-outs", email)
+    status = upload(client, admin, "opt-outs", "third@example.com")
+    assert status["subscribers"] == 1 and status["opted_out"] == 2
+    assert prompt(client, headers) == SKIP
+
+
+@pytest.mark.parametrize("answer", [None, "no", "yes"])
+def test_once_per_email(client, db, tenant_a, person, headers, admin, answer):
+    upload(client, admin, "subscribers", "other@example.com")
+    upload(client, admin, "opt-outs")
+    assert prompt(client, headers) == SKIP
+    submit(client, headers)
+    email = person.email
+    assert prompt(client, headers) == {"ask": True, "email": email}
+    assert action(client, headers, "seen").status_code == 204
+    assert prompt(client, headers) == SKIP
+    row = db.get_one(NewsletterPrompt, (tenant_a.id, email))
+    seen = row.seen_at
+    assert row.answer is None and row.answered_at is None
+    assert row.source == "portal_newsletter_popup"
+    if answer:
+        assert action(client, headers, answer).status_code == 204
+        db.refresh(row)
+        answered = row.answered_at
+        assert answered >= seen
+        assert (
+            action(client, headers, "yes" if answer == "no" else "no").status_code
+            == 204
+        )
+        assert action(client, headers, "seen").status_code == 204
+        db.refresh(row)
+        assert (row.answer, row.answered_at, row.seen_at) == (answer, answered, seen)
+    db.refresh(tenant_a)
+    tenant_a.consent_terms_version = "v2"
+    db.commit()
+    assert submit(client, headers).json()["detail"]["code"] == "terms_version_stale"
+    assert submit(client, headers, "v2").status_code == 200
+    assert prompt(client, headers) == SKIP
+    person.email = "changed@example.com"
+    db.commit()
+    second = Humans(tenant_id=tenant_a.id, email=email)
+    db.add(second)
+    db.commit()
+    try:
+        new = auth(
+            create_access_token(
+                subject=second.id, token_type="human", verified_email=email
+            )
+        )
+        assert submit(client, new, "v2").status_code == 200
+        assert prompt(client, new) == SKIP
+        queued = list(csv.reader(io.StringIO(client.get(EXPORT, headers=admin).text)))
+        assert queued == ([["email"], [email]] if answer == "yes" else [["email"]])
+    finally:
+        db.delete(second)
+        db.commit()
+
+
+def test_queue_and_confirmation(
+    client, db, headers, admin, person, admin_token_tenant_b
+):
+    email = person.email
+    assert action(client, headers, "yes").status_code == 204
+    assert client.get(ADMIN, headers=admin).json()["queued"] == 1
+    other = auth(admin_token_tenant_b)
+    assert email not in client.get(EXPORT, headers=other).text
+    assert client.get(ADMIN, headers=other).json()["queued"] == 0
+    status = upload(client, admin, "opt-outs", email)
+    assert status["queued"] == 0 and email not in client.get(EXPORT, headers=admin).text
+    status = upload(client, admin, "subscribers", email)
+    assert status["queued"] == 0 and status["subscribers"] == 1
+    assert client.get(ADMIN, headers=other).json()["subscribers"] == 0
+    row = db.get_one(NewsletterPrompt, (person.tenant_id, email))
+    assert row.subscribed_at == datetime.fromisoformat(status["list_updated_at"])
+
+
+def test_queue_neutralizes_formula(client, db, admin, person):
+    person.email = "+test@example.com"
+    db.commit()
+    caller = auth(
+        create_access_token(
+            subject=person.id, token_type="human", verified_email=person.email
+        )
     )
-    assert invalid.status_code == 422
-    result = client.patch(path, headers=admin, json={"consent_terms_version": "v2"})
-    assert result.json()["consent_terms_version"] == "v2"
-    current = client.get(ME, headers=headers).json()["consent"]
-    assert current["needs_terms"] and not current["ask_updates"]
-    stale = submit(client, headers, True)
-    assert stale.status_code == 409
-    assert stale.json()["detail"]["code"] == "terms_version_stale"
-    updated = submit(client, headers, None, "v2").json()
-    assert updated["terms_accepted_version"] == "v2"
-    assert updated["updates_opt_in"] == "no"
-    assert updated["updates_opt_in_at"] == declined["updates_opt_in_at"]
-    assert not updated["ask_updates"] and not updated["needs_terms"]
+    assert action(client, caller, "yes").status_code == 204
+    assert client.get(EXPORT, headers=admin).text.splitlines() == [
+        "email",
+        "'+test@example.com",
+    ]
+
+
+def test_concurrent_actions_and_upload(client, db, headers, admin, person):
+    email = person.email
+    with ThreadPoolExecutor(max_workers=3) as executor:
+        answers = [
+            executor.submit(action, client, headers, value) for value in ("seen", "yes")
+        ]
+        uploaded = executor.submit(upload, client, admin, "subscribers", email)
+        assert all(f.result().status_code == 204 for f in answers)
+        assert uploaded.result()["subscribers"] == 1
+    row = db.get_one(NewsletterPrompt, (person.tenant_id, email))
+    assert row.answer == "yes" and row.subscribed_at is not None
+    assert email not in client.get(EXPORT, headers=admin).text
+
+
+@pytest.mark.parametrize("verified", [None, "wrong@example.com"])
+def test_verified_email_required(client, admin, person, headers, verified):
+    upload(client, admin, "subscribers", "other@example.com")
+    upload(client, admin, "opt-outs")
+    submit(client, headers)
+    caller = auth(
+        create_access_token(
+            subject=person.id, token_type="human", verified_email=verified
+        )
+    )
+    assert prompt(client, caller) == SKIP
+    for result in (submit(client, caller), action(client, caller, "yes")):
+        assert result.status_code == 409
+        assert result.json()["detail"]["code"] == "reauth_required"
+    assert prompt(client, headers)["ask"]
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        b"email\n",
+        b"address\n",
+        b"email,email\n",
+        b"email\ninvalid",
+        b"email\n\xff",
+        b'email\n"open',
+        b"email\na@example.com,b@example.com",
+    ],
+)
+def test_invalid_upload(client, admin, data):
+    response = client.post(
+        ADMIN + "/subscribers", headers=admin, files={"file": ("data.csv", data)}
+    )
+    assert response.status_code == 422 and "@" not in response.text
+    assert client.get(ADMIN, headers=admin).json()["list_updated_at"] is None
+
+
+def test_upload_limit(client, admin, monkeypatch):
+    monkeypatch.setattr("app.api.human.consent.MAX_UPLOAD_BYTES", 8)
+    result = client.post(
+        ADMIN + "/opt-outs",
+        headers=admin,
+        files={"file": ("file.csv", "email\na@example.com")},
+    )
+    assert result.status_code == 413
 
 
 def test_prompt_off(client, db, tenant_a, headers):
     tenant_a.consent_terms_version = None
     db.commit()
     assert not client.get(ME, headers=headers).json()["consent"]["needs_terms"]
-    result = submit(client, headers, True)
+    result = submit(client, headers)
     assert result.status_code == 409
     assert result.json()["detail"]["code"] == "terms_not_configured"
-
-
-def test_subscribed_and_null_choice(client, db, person, headers, monkeypatch):
-    db.execute(
-        text("UPDATE humans SET updates_opt_in = NULL WHERE id = :id"), {"id": person.id}
-    )
-    db.commit()
-    assert client.get(ME, headers=headers).json()["consent"]["ask_updates"]
-    identity = person.tenant_id, person.email
-
-    class Subscribed:
-        def is_subscribed(self, tenant_id, email):
-            return (tenant_id, email) == identity
-
-    monkeypatch.setitem(
-        application.dependency_overrides, get_subscriber_lookup, Subscribed
-    )
-    assert not client.get(ME, headers=headers).json()["consent"]["ask_updates"]
-    result = submit(client, headers, None).json()
-    assert result["updates_opt_in"] == "not_asked"
-    assert result["updates_opt_in_at"] is None
-    assert not result["ask_updates"]
-
-
-def test_legacy_session_can_accept_terms_but_not_choose_updates(client, person):
-    legacy = auth(create_access_token(subject=person.id, token_type="human"))
-    for choice in (True, False):
-        response = submit(client, legacy, choice)
-        assert response.status_code == 409
-        assert response.json()["detail"]["code"] == "reauth_required"
-    assert client.get(ME, headers=legacy).json()["consent"]["needs_terms"]
-    accepted = submit(client, legacy, None).json()
-    assert not accepted["needs_terms"]
-    assert accepted["updates_opt_in"] == "not_asked"
 
 
 def test_deleted_tenant_cannot_accept(client, db, tenant_a, person, headers):
     tenant_a.deleted = True
     db.commit()
     try:
-        response = submit(client, headers, True)
+        response = submit(client, headers)
         assert response.status_code == 404
         assert response.json()["detail"] == "This organization is no longer available"
         db.refresh(person)
         assert person.terms_accepted_version is None
-        assert person.updates_opt_in == UpdatesOptIn.NOT_ASKED
+        assert action(client, headers, "yes").status_code == 404
     finally:
         tenant_a.deleted = False
         db.commit()
 
 
 def test_only_explicit_portal_choices(client, person, headers):
+    via_key = auth(
+        create_access_token(
+            subject=person.id,
+            token_type="human",
+            via_api_key=True,
+            verified_email=person.email,
+        )
+    )
+    assert submit(client, via_key).status_code == 403
+    assert action(client, via_key, "yes").status_code == 403
     partner = create_access_token(
         subject=person.id,
         token_type="human",
         issued_via="third_party",
         scopes=["portal:profile:write"],
     )
-    assert submit(client, auth(partner), True).status_code == 403
-    assert submit(client, headers, "yes").status_code == 422
-    consent = client.get(ME, headers=headers).json()["consent"]
-    assert consent["needs_terms"] and consent["ask_updates"]
+    assert submit(client, auth(partner)).status_code == 403
+    assert action(client, auth(partner), "yes").status_code == 403
+    assert action(client, headers, "invalid").status_code == 422
+    assert client.get(ME, headers=headers).json()["consent"]["needs_terms"]
 
 
 def test_partner_discovery_omits_consent():
     routes = SCOPE_ROUTES_REGISTRY["portal:profile:write"]
     assert any(route.path == ME for route in routes)
-    assert all(route.path != f"{ME}/consent" for route in routes)
+    assert all(
+        route.path not in (f"{ME}/consent", f"{ME}/newsletter") for route in routes
+    )
 
 
 @pytest.mark.parametrize(
@@ -206,11 +372,14 @@ def test_partner_discovery_omits_consent():
         pytest.param("https://example.com/" + "é" * 400, id="encoded-too-long"),
     ],
 )
-def test_invalid_terms_url(client, tenant_a, admin_token_tenant_a, url):
+@pytest.mark.parametrize(
+    "field", ["consent_terms_url", "consent_privacy_url", "newsletter_url"]
+)
+def test_invalid_terms_url(client, tenant_a, admin_token_tenant_a, url, field):
     result = client.patch(
         f"/api/v1/tenants/{tenant_a.id}",
         headers=auth(admin_token_tenant_a),
-        json={"consent_terms_url": url},
+        json={field: url},
     )
     assert result.status_code == 422
 
@@ -238,17 +407,13 @@ def test_forged_identity_ignored(client, db, person, headers, tenant_b):
                 "human_id": str(other.id),
                 "tenant_id": str(tenant_b.id),
                 "terms_version": "v1",
-                "updates_opt_in": True,
-                "updates_opt_in_email": other.email,
             },
         )
         assert response.status_code == 200
         db.refresh(other)
         db.refresh(person)
         assert other.terms_accepted_version is None
-        assert other.updates_opt_in == UpdatesOptIn.NOT_ASKED
-        assert person.updates_opt_in_email == person.email
-        assert person.updates_opt_in == UpdatesOptIn.YES
+        assert person.terms_accepted_version == "v1"
     finally:
         db.delete(other)
         db.commit()
@@ -259,10 +424,6 @@ def fields():
     return {
         "terms_accepted_version": "v1",
         "terms_accepted_at": "2026-01-01T00:00:00Z",
-        "updates_opt_in": "yes",
-        "updates_opt_in_at": "2026-01-01T00:00:00Z",
-        "updates_opt_in_source": "spoofed",
-        "updates_opt_in_email": "spoofed@example.com",
     }
 
 
@@ -286,10 +447,7 @@ def test_staff_cannot_write_consent(
     created = db.get_one(Humans, uuid.UUID(response.json()["id"]))
     try:
         for human in (person, created):
-            assert human.updates_opt_in == UpdatesOptIn.NOT_ASKED
-            assert all(
-                getattr(human, key) is None for key in fields if key != "updates_opt_in"
-            )
+            assert all(getattr(human, key) is None for key in fields)
     finally:
         db.delete(created)
         db.commit()
@@ -302,54 +460,6 @@ def test_profile_cannot_write_consent(client, headers, fields):
     response = client.patch(ME, headers=headers, json={**fields, "first_name": "Test"})
     assert response.status_code in (200, 422)
     assert client.get(ME, headers=headers).json()["consent"] == before
-
-
-def test_export(client, db, person, headers, tenant_b, admin_token_tenant_a):
-    accepted = submit(client, headers, True).json()
-    others = [
-        Humans(
-            tenant_id=tenant,
-            email=f"{uuid.uuid4().hex}@example.com",
-            updates_opt_in=choice,
-        )
-        for tenant, choice in (
-            (tenant_b.id, UpdatesOptIn.YES),
-            (person.tenant_id, UpdatesOptIn.NO),
-            (person.tenant_id, UpdatesOptIn.NOT_ASKED),
-        )
-    ]
-    for other in others:
-        other.updates_opt_in_email = other.email
-    db.add_all(others)
-    db.commit()
-    try:
-        response = client.get(EXPORT, headers=auth(admin_token_tenant_a))
-        assert response.headers["content-type"].startswith("text/csv")
-        rows = list(csv.reader(io.StringIO(response.text)))
-        assert rows == [
-            [
-                "email",
-                "first_name",
-                "last_name",
-                "updates_opt_in_at",
-                "updates_opt_in_source",
-                "terms_accepted_version",
-                "terms_accepted_at",
-            ],
-            [
-                person.email,
-                "'=1+1",
-                "",
-                datetime.fromisoformat(accepted["updates_opt_in_at"]).isoformat(),
-                "portal_terms_prompt",
-                "v1",
-                datetime.fromisoformat(accepted["terms_accepted_at"]).isoformat(),
-            ],
-        ]
-    finally:
-        for other in others:
-            db.delete(other)
-        db.commit()
 
 
 def test_group_leader_email_change_does_not_transfer_consent(
@@ -384,7 +494,9 @@ def test_group_leader_email_change_does_not_transfer_consent(
     db.commit()
     admin = auth(admin_token_tenant_a)
     try:
-        original = submit(client, headers, True).json()
+        submit(client, headers)
+        original = person.email
+        assert action(client, headers, "yes").status_code == 204
         assert person.email in client.get(EXPORT, headers=admin).text
         mail = AsyncMock()
         monkeypatch.setattr("app.api.auth.crud.get_email_service", lambda: mail)
@@ -405,13 +517,11 @@ def test_group_leader_email_change_does_not_transfer_consent(
         )
         assert changed.status_code == 200
         assert changed.json()["email"] == replacement.lower()
-        assert not list(csv.DictReader(io.StringIO(client.get(EXPORT, headers=admin).text)))
+        assert original in client.get(EXPORT, headers=admin).text
+        assert prompt(client, headers) == SKIP
         current = client.get(ME, headers=headers).json()["consent"]
-        assert current["ask_updates"] and not current["needs_terms"]
-        assert current["updates_opt_in"] == "not_asked"
-        assert current["updates_opt_in_source"] is None
-        assert current["updates_opt_in_at"] is None
-        rejected = submit(client, headers, True)
+        assert not current["needs_terms"]
+        rejected = action(client, headers, "yes")
         assert rejected.status_code == 409
         assert rejected.json()["detail"]["code"] == "reauth_required"
         assert client.get(ME, headers=headers).json()["consent"] == current
@@ -431,8 +541,7 @@ def test_group_leader_email_change_does_not_transfer_consent(
         )
         assert authenticated.status_code == 200
         fresh = auth(authenticated.json()["access_token"])
-        renewed = submit(client, fresh, True).json()
-        assert renewed["updates_opt_in_at"] != original["updates_opt_in_at"]
+        assert action(client, fresh, "yes").status_code == 204
         assert replacement.lower() in client.get(EXPORT, headers=admin).text
     finally:
         for row in (membership, leadership, member_app):
@@ -463,3 +572,13 @@ def test_export_forbidden(
         auth(key),
     ):
         assert client.get(EXPORT, headers=caller).status_code == 403
+        assert client.get(ADMIN, headers=caller).status_code == 403
+        for kind in ("subscribers", "opt-outs"):
+            assert (
+                client.post(
+                    f"{ADMIN}/{kind}",
+                    headers=caller,
+                    files={"file": ("data.csv", "email\n")},
+                ).status_code
+                == 403
+            )

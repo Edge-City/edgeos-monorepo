@@ -3,7 +3,15 @@ import uuid
 from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Response, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    Header,
+    HTTPException,
+    Response,
+    UploadFile,
+    status,
+)
 from sqlmodel import select
 
 from app.api.api_key import crud as api_key_crud
@@ -41,6 +49,8 @@ from app.api.human.schemas import (
     HumanPublic,
     HumanSelfPublic,
     HumanUpdate,
+    NewsletterStatus,
+    NewsletterUpdate,
     parse_human_filters,
 )
 from app.api.shared.enums import HumanRating, UserRole
@@ -70,7 +80,6 @@ from app.core.dependencies.users import (
 from app.core.rate_limit import RateLimit
 from app.core.security import TokenPayload, get_token_payload
 from app.services.email_helpers import send_application_status_email
-from app.services.subscriber_lookup import SubscriberLookup, get_subscriber_lookup
 
 router = APIRouter(prefix="/humans", tags=["humans"])
 
@@ -185,18 +194,28 @@ def get_current_human_info(
     current_user: CurrentHuman,
     db: HumanTenantSession,
     main_db: SessionDep,
-    lookup: Annotated[SubscriberLookup, Depends(get_subscriber_lookup)],
+    token: Annotated[TokenPayload, Depends(get_token_payload)],
 ) -> HumanMe:
     tenant = main_db.get_one(Tenants, current_user.tenant_id)
     human = db.get_one(Humans, current_user.id)
+    terms = consent.consent_status(human, tenant)
     return HumanMe(
         **HumanSelfPublic.model_validate(human).model_dump(),
-        consent=consent.consent_status(human, tenant, lookup),
+        consent=terms,
+        newsletter=consent.prompt_status(db, human, tenant, terms, token),
     )
 
 
-# Enforce profile-write without registering this portal-only action for partners.
 _check_consent_scope = require_human_scope("portal:profile:write")
+
+
+def _portal_token(
+    token: Annotated[TokenPayload, Depends(get_token_payload)],
+) -> TokenPayload:
+    if token.issued_via != "portal" or token.via_api_key:
+        raise HTTPException(status_code=403)
+    _check_consent_scope(token)
+    return token
 
 
 @router.post("/me/consent")
@@ -204,12 +223,8 @@ def submit_consent(
     data: ConsentUpdate,
     current_user: CurrentHumanMainSession,
     db: SessionDep,
-    token: Annotated[TokenPayload, Depends(get_token_payload)],
-    lookup: Annotated[SubscriberLookup, Depends(get_subscriber_lookup)],
+    token: Annotated[TokenPayload, Depends(_portal_token)],
 ) -> ConsentPublic:
-    if token.issued_via != "portal" or token.via_api_key:
-        raise HTTPException(status_code=403)
-    _check_consent_scope(token)
     # Keep the version stable through the tenant-qualified human update.
     tenant = db.exec(
         select(Tenants)
@@ -218,23 +233,65 @@ def submit_consent(
     ).one()
     require_active_tenant(db, tenant.id)
     return consent.record_consent(
-        db, current_user.id, tenant, data, lookup, token.verified_email
+        db, current_user.id, tenant, data, token.verified_email
     )
 
 
+@router.post("/me/newsletter", status_code=204)
+def submit_newsletter(
+    data: NewsletterUpdate,
+    current_user: CurrentHumanMainSession,
+    db: SessionDep,
+    token: Annotated[TokenPayload, Depends(_portal_token)],
+) -> None:
+    consent.record_prompt(
+        db, current_user.id, current_user.tenant_id, data, token.verified_email
+    )
+
+
+def _newsletter_admin(current_user: CurrentAdmin) -> uuid.UUID:
+    if current_user.role != UserRole.ADMIN or current_user.tenant_id is None:
+        raise HTTPException(status_code=403)
+    return current_user.tenant_id
+
+
+NewsletterAdmin = Annotated[uuid.UUID, Depends(_newsletter_admin)]
+
+
+@router.get("/newsletter")
+def get_newsletter_status(
+    tenant_id: NewsletterAdmin, db: TenantSession, main_db: SessionDep
+) -> NewsletterStatus:
+    return consent.newsletter_status(db, main_db.get_one(Tenants, tenant_id))
+
+
+# TenantSession enforces the same credential guard as the export. Uploads
+# also write tenants (not writable by tenant_role), in one main transaction.
+@router.post("/newsletter/subscribers")
+def upload_newsletter_subscribers(
+    tenant_id: NewsletterAdmin, db: SessionDep, file: UploadFile, _: TenantSession
+) -> NewsletterStatus:
+    return consent.upload(db, tenant_id, file, subscribers=True)
+
+
+@router.post("/newsletter/opt-outs")
+def upload_newsletter_opt_outs(
+    tenant_id: NewsletterAdmin, db: SessionDep, file: UploadFile, _: TenantSession
+) -> NewsletterStatus:
+    return consent.upload(db, tenant_id, file, subscribers=False)
+
+
 @router.get(
-    "/updates-opt-in/export",
+    "/newsletter/queue.csv",
     response_class=Response,
     responses={200: {"content": {"text/csv": {"schema": {"type": "string"}}}}},
 )
-def export_updates_opt_in(current_user: CurrentAdmin, db: TenantSession) -> Response:
-    if current_user.role != UserRole.ADMIN or current_user.tenant_id is None:
-        raise HTTPException(status_code=403)
+def export_newsletter_queue(tenant_id: NewsletterAdmin, db: TenantSession) -> Response:
     return Response(
-        consent.updates_csv(db, current_user.tenant_id),
+        consent.queue_csv(db, tenant_id),
         media_type="text/csv",
         headers={
-            "Content-Disposition": 'attachment; filename="updates-opt-in.csv"',
+            "Content-Disposition": 'attachment; filename="newsletter-queue.csv"',
             "Cache-Control": "no-store",
         },
     )
