@@ -10,10 +10,12 @@ import ThemeProvider, {
 
 const tenantState = vi.hoisted(() => ({
   theme: null as ThemeConfig | null,
+  initialPopup: null as { slug: string; theme: ThemeConfig } | null,
 }))
 
 vi.mock("./tenantProvider", () => ({
   useOptionalTenant: () => ({
+    initialPopup: tenantState.initialPopup,
     tenantId: "tenant-1",
     tenantSlug: "demo",
     tenant: { id: "tenant-1", theme_config: tenantState.theme },
@@ -45,6 +47,7 @@ const root = () => document.documentElement
 
 beforeEach(() => {
   tenantState.theme = null
+  tenantState.initialPopup = null
   root().style.cssText = ""
   root().className = ""
   for (const attr of Array.from(root().attributes)) {
@@ -58,6 +61,75 @@ afterEach(() => {
 })
 
 describe("ThemeProvider layering", () => {
+  it("keeps the server theme until the signed list arrives, then releases it", () => {
+    tenantState.initialPopup = {
+      slug: "winter",
+      theme: { preset: "warm_organic", custom_css_enabled: false },
+    }
+    tenantState.theme = {
+      colors: { mode: "dark", background_color: "#141535" },
+      custom_css: "body{color:red}",
+    }
+    document.head.innerHTML =
+      '<style id="edgeos-tenant-theme">:root{--background:#f9f5ef}</style><style id="edgeos-tenant-custom-css"></style>'
+    root().setAttribute("data-card-style", "elevated")
+    const city = {
+      currentSlug: "winter",
+      getCity: () => null,
+      getPopups: () => [],
+      setCityPreselected: () => {},
+      popupsLoaded: false,
+    }
+    const view = render(
+      <CityContext.Provider value={city}>
+        <ThemeProvider>
+          <ResolvedThemeProbe />
+        </ThemeProvider>
+      </CityContext.Provider>,
+    )
+    expect(root().style.getPropertyValue("--background")).toBe("#f9f5ef")
+    expect(root().classList.contains("dark")).toBe(false)
+    expect(resolved().custom_css_enabled).toBe(false)
+    const css = document.getElementById("edgeos-tenant-custom-css")
+    expect(css?.getAttribute("media")).toBe("not all")
+
+    view.rerender(
+      withPopup(
+        null,
+        <ThemeProvider>
+          <ResolvedThemeProbe />
+        </ThemeProvider>,
+      ),
+    )
+    expect(root().style.getPropertyValue("--background")).toBe("#141535")
+    expect(css?.hasAttribute("media")).toBe(false)
+    view.unmount()
+    expect(root().classList.contains("dark")).toBe(true)
+    expect(root().hasAttribute("data-card-style")).toBe(false)
+    expect(
+      document.getElementById("edgeos-tenant-theme")?.textContent,
+    ).not.toContain("#f9f5ef")
+  })
+
+  it("ignores the switcher's fallback gathering on tenant-level routes", () => {
+    tenantState.theme = { colors: { primary_color: "#123456" } }
+    const city = {
+      currentSlug: null,
+      getCity: () => ({ theme_config: { preset: "warm_organic" } }),
+      getPopups: () => [],
+      setCityPreselected: () => {},
+      popupsLoaded: true,
+    } as unknown as React.ContextType<typeof CityContext>
+    render(
+      <CityContext.Provider value={city}>
+        <ThemeProvider>
+          <ResolvedThemeProbe />
+        </ThemeProvider>
+      </CityContext.Provider>,
+    )
+    expect(root().style.getPropertyValue("--primary")).toBe("#123456")
+  })
+
   it("layers the gathering theme over the tenant theme on the document", () => {
     tenantState.theme = {
       colors: { mode: "light", primary_color: "#112233" },

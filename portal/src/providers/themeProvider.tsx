@@ -12,20 +12,27 @@ import {
   type ReactNode,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useSyncExternalStore,
 } from "react"
-import { type CustomCssHandle, claimCustomCss } from "@/lib/custom-css"
+import {
+  type CustomCssHandle,
+  claimCustomCss,
+  TENANT_CUSTOM_CSS_ELEMENT_ID,
+} from "@/lib/custom-css"
 import {
   getThemePreviewServerSnapshot,
   getThemePreviewSnapshot,
   subscribeThemePreview,
 } from "@/lib/theme-preview"
 import {
+  buildThemeStyleSheet,
   getTenantThemeConfig,
   muteTenantThemeStyle,
   resolveThemeRuntime,
+  TENANT_THEME_ELEMENT_ID,
   THEME_DATA_ATTRIBUTE_NAMES,
 } from "@/lib/theme-runtime"
 import { CityContext } from "./cityProvider"
@@ -106,10 +113,15 @@ export default function ThemeProvider({
   // explicit `config` and has no CityProvider of its own.
   const cityContext = useContext(CityContext)
   const tenantContext = useOptionalTenant()
-  const popupTheme = cityContext?.getCity()?.theme_config as
-    | ThemeConfig
-    | null
-    | undefined
+  const initialPopup = tenantContext?.initialPopup
+  const popupTheme =
+    initialPopup &&
+    cityContext?.currentSlug === initialPopup.slug &&
+    !cityContext.popupsLoaded
+      ? initialPopup.theme
+      : cityContext?.currentSlug === null
+        ? null
+        : getTenantThemeConfig(cityContext?.getCity())
   const tenantTheme = getTenantThemeConfig(tenantContext?.tenant)
   const livePreview = useLivePreviewTheme()
 
@@ -139,12 +151,36 @@ export default function ThemeProvider({
   const themeStyles = runtime.vars
   const { dataAttributes, isDark, googleFontsUrl } = runtime
 
+  // The root layout survives navigation. Before taking ownership of the
+  // document, put its fallback back to tenant-only, so leaving the gathering
+  // can't restore its tokens or CSS. All three changes happen before paint.
+  useLayoutEffect(() => {
+    if (!initialPopup || scope !== "document") return
+    const base = resolveThemeRuntime(tenantTheme)
+    const style = document.getElementById(TENANT_THEME_ELEMENT_ID)
+    const css = document.getElementById(TENANT_CUSTOM_CSS_ELEMENT_ID)
+    if (style) style.textContent = buildThemeStyleSheet(base.vars)
+    if (css) {
+      css.textContent = buildCustomCssStyleSheet(
+        tenantTheme?.custom_css,
+        tenantTheme?.custom_css_enabled !== false,
+      )
+    }
+    const root = document.documentElement
+    root.classList.toggle("dark", base.isDark)
+    for (const name of THEME_DATA_ATTRIBUTE_NAMES) {
+      const value = base.dataAttributes[name]
+      if (value === undefined) root.removeAttribute(name)
+      else root.setAttribute(name, value)
+    }
+  }, [initialPopup, scope, tenantTheme])
+
   // Apply the overrides to <html> so Radix Portals (dropdowns, popovers,
   // tooltips, dialogs) inherit the CSS variables — they render outside of
   // the React tree via document.body, so wrapping <div style> doesn't reach
   // them. Cleanup restores whatever was there before (the SSR tenant theme
   // lives in a <style> tag and data attributes the root layout rendered).
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (scope !== "document") return
 
     const root = document.documentElement
@@ -213,15 +249,13 @@ export default function ThemeProvider({
     }
   }, [scope, themeStyles, dataAttributes, isDark])
 
-  // The SSR tenant theme <style> sits under the inline vars above, so any
-  // token the preview leaves out would fall back to the published tenant
-  // value. While a preview is live, turn that tag off; it comes back when the
-  // preview ends.
-  const previewActive = livePreview !== null
-  useEffect(() => {
-    if (scope !== "document" || !previewActive) return
+  // The merged theme and studio preview can both clear tenant tokens.
+  // Don't let the server stylesheet reintroduce them under the inline vars.
+  const muteBase = livePreview !== null || popupTheme !== null
+  useLayoutEffect(() => {
+    if (scope !== "document" || !muteBase) return
     return muteTenantThemeStyle()
-  }, [scope, previewActive])
+  }, [scope, muteBase])
 
   // Load the picked families from Google. The root layout already ships the
   // tenant's fonts in the SSR <head>; this covers gathering, flow and preview
@@ -279,7 +313,7 @@ export default function ThemeProvider({
   // Latest CSS for the claim effect, which only re-runs on a scope change:
   // claiming with it (not "") keeps the Custom CSS on screen across the swap.
   const customCssRef = useRef(customCss)
-  useEffect(() => {
+  useLayoutEffect(() => {
     const local = scope === "local"
     const handle = claimCustomCss({
       priority: local ? 1 : 0,
@@ -292,7 +326,7 @@ export default function ThemeProvider({
       customCssClaimRef.current = null
     }
   }, [scope])
-  useEffect(() => {
+  useLayoutEffect(() => {
     customCssRef.current = customCss
     customCssClaimRef.current?.update(customCss)
   }, [customCss])

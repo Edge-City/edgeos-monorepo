@@ -64,6 +64,19 @@ beforeEach(() => {
 // ---------------------------------------------------------------------------
 
 describe("portal mode tenant", () => {
+  it.each([
+    "tickets.example.com",
+    "festival.example.com",
+  ])("passes the gathering slug for a nested portal URL on %s", async (host) => {
+    const req = makeRequest(`https://${host}/portal/winter/events`, host)
+    const response = (await proxy(req)) as unknown as {
+      opts: { request: { headers: Headers } }
+    }
+    expect(response.opts.request.headers.get("x-portal-popup-slug")).toBe(
+      "winter",
+    )
+  })
+
   beforeEach(() => {
     mockFetch.mockResolvedValue({
       ok: true,

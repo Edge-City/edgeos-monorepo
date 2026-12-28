@@ -1,4 +1,7 @@
-import { buildCustomCssStyleSheet } from "@edgeos/shared-theme"
+import {
+  buildCustomCssStyleSheet,
+  mergeThemeConfigs,
+} from "@edgeos/shared-theme"
 import { GeistSans } from "geist/font/sans"
 import type { Metadata, Viewport } from "next"
 import localFont from "next/font/local"
@@ -8,6 +11,7 @@ import { Toaster } from "sonner"
 import { MetaPixel } from "@/components/MetaPixel"
 import GoogleAnalytics from "@/components/utils/GoogleAnalytics"
 import { TENANT_CUSTOM_CSS_ELEMENT_ID } from "@/lib/custom-css"
+import { lookupPopupTheme } from "@/lib/popup-theme"
 import { buildShareMetadata } from "@/lib/share-metadata"
 import {
   getMetadataBase,
@@ -130,20 +134,20 @@ export default async function RootLayout({
     ? (headersList.get("x-active-popup-slug") ?? null)
     : null
 
-  // The tenant's theme is painted from the server so every page — login,
-  // coming soon, popup picker — is branded on first paint instead of flashing
-  // the EdgeOS defaults until ThemeProvider hydrates. ThemeProvider then
-  // layers the gathering on top on the client (a live preview replaces the
-  // whole stack and mutes this tag).
-  const tenantThemeConfig = getTenantThemeConfig(initialTenant)
-  const tenantTheme = resolveThemeRuntime(tenantThemeConfig)
-  const tenantThemeCss = buildThemeStyleSheet(tenantTheme.vars)
-  // The organization's Custom CSS, sanitized, so overrides keyed on the
-  // `data-edgeos-part` hooks apply on first paint too. ThemeProvider takes
-  // over on the client (gathering CSS, live preview, kill-switch).
-  const tenantCustomCss = buildCustomCssStyleSheet(
-    tenantThemeConfig?.custom_css,
-    tenantThemeConfig?.custom_css_enabled !== false,
+  const slug = headersList.get("x-portal-popup-slug")
+  const popupTheme =
+    initialTenant && slug
+      ? await lookupPopupTheme(initialTenant.id, slug)
+      : null
+  const theme = mergeThemeConfigs(
+    getTenantThemeConfig(initialTenant),
+    popupTheme,
+  )
+  const runtime = resolveThemeRuntime(theme, { alreadyExpanded: true })
+  const themeCss = buildThemeStyleSheet(runtime.vars)
+  const customCss = buildCustomCssStyleSheet(
+    theme.custom_css,
+    theme.custom_css_enabled !== false,
   )
 
   // Read at request time, so the backoffice that may drive the Theme Studio
@@ -154,32 +158,32 @@ export default async function RootLayout({
     <html
       lang="en"
       suppressHydrationWarning
-      className={tenantTheme.isDark ? "dark" : undefined}
-      {...tenantTheme.dataAttributes}
+      className={runtime.isDark ? "dark" : undefined}
+      {...runtime.dataAttributes}
     >
       <head>
         {backofficeOrigins && (
           <meta name={PREVIEW_ORIGINS_META_NAME} content={backofficeOrigins} />
         )}
-        {tenantThemeCss && (
+        {(themeCss || popupTheme) && (
           <style
             id={TENANT_THEME_ELEMENT_ID}
             // Built by themeCssVarsToStyleString, which keeps only
             // `--[a-z0-9-]+` keys and values free of `;{}<>\\`.
             // biome-ignore lint/security/noDangerouslySetInnerHtml: sanitized CSS custom properties
-            dangerouslySetInnerHTML={{ __html: tenantThemeCss }}
+            dangerouslySetInnerHTML={{ __html: themeCss }}
           />
         )}
-        {tenantCustomCss && (
+        {(customCss || popupTheme) && (
           <style
             id={TENANT_CUSTOM_CSS_ELEMENT_ID}
             // Sanitized by buildCustomCssStyleSheet (no `</style`, `<script`,
             // `@import`, script URIs or off-origin url()).
             // biome-ignore lint/security/noDangerouslySetInnerHtml: sanitized custom CSS
-            dangerouslySetInnerHTML={{ __html: tenantCustomCss }}
+            dangerouslySetInnerHTML={{ __html: customCss }}
           />
         )}
-        {tenantTheme.googleFontsUrl && (
+        {runtime.googleFontsUrl && (
           <>
             <link rel="preconnect" href="https://fonts.googleapis.com" />
             <link
@@ -187,7 +191,7 @@ export default async function RootLayout({
               href="https://fonts.gstatic.com"
               crossOrigin="anonymous"
             />
-            <link rel="stylesheet" href={tenantTheme.googleFontsUrl} />
+            <link rel="stylesheet" href={runtime.googleFontsUrl} />
           </>
         )}
       </head>
@@ -201,6 +205,9 @@ export default async function RootLayout({
         <QueryProvider>
           <TenantProvider
             initialTenant={initialTenant}
+            initialPopup={
+              popupTheme && slug ? { slug, theme: popupTheme } : null
+            }
             initialTenantId={middlewareTenantId}
             initialTenantSlug={middlewareTenantSlug}
             initialLandingMode={middlewareLandingMode}
