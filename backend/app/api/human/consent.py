@@ -19,6 +19,7 @@ from app.api.human.schemas import (
     NewsletterUploadResult,
 )
 from app.api.tenant.models import Tenants
+from app.core.config import settings
 from app.core.dependencies.users import require_active_tenant
 from app.core.security import TokenPayload
 from app.utils.email import normalize_email
@@ -82,12 +83,14 @@ def prompt_status(
 ) -> NewsletterPublic:
     email = normalize_email(human.email)
     key = (tenant.id, email)
+    test_domain = settings.NEWSLETTER_TEST_EMAIL_DOMAIN
+    _, separator, domain = email.rpartition("@")
     ask = (
         not terms.needs_terms
         and bool(tenant.newsletter_url)
         and token.issued_via == "portal"
         and not token.via_api_key
-        and bool(email)
+        and bool(test_domain and separator and domain == test_domain.lower())
         and normalize_email(token.verified_email) == email
         and _ready(tenant)
         and db.get(NewsletterContact, key) is None

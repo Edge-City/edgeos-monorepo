@@ -54,6 +54,8 @@ class Settings(BaseSettings):
     LOG_LEVEL: str = "INFO"
 
     PROJECT_NAME: str = Field(...)
+    # Staging serves real people: never show the popup without a test domain.
+    NEWSLETTER_TEST_EMAIL_DOMAIN: str | None = None
     SENTRY_DSN: HttpUrl | None = None
     SENTRY_TRACES_SAMPLE_RATE: float = 0.1
     POSTGRES_SERVER: str = Field(...)

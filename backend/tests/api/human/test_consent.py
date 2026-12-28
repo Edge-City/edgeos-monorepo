@@ -31,7 +31,10 @@ def auth(token):
 
 
 @pytest.fixture
-def person(db, tenant_a):
+def person(db, tenant_a, monkeypatch):
+    monkeypatch.setattr(
+        "app.core.config.settings.NEWSLETTER_TEST_EMAIL_DOMAIN", "example.com"
+    )
     settings = (
         "consent_terms_version",
         "consent_terms_url",
@@ -139,6 +142,26 @@ def test_both_lists_required(client, db, tenant_a, person, headers, admin, kind)
     db.commit()
     assert not client.get(ADMIN, headers=admin).json()["ready"]
     assert prompt(client, headers) == SKIP
+
+
+@pytest.mark.parametrize(
+    ("domain", "ask"),
+    [
+        (None, False),
+        ("", False),
+        ("com", False),
+        ("sub.example.com", False),
+        ("EXAMPLE.COM", True),
+    ],
+)
+def test_staging_domain(client, headers, admin, monkeypatch, domain, ask):
+    monkeypatch.setattr("app.core.config.settings.NEWSLETTER_TEST_EMAIL_DOMAIN", domain)
+    upload(client, admin, "subscribers", "other@example.com")
+    upload(client, admin, "opt-outs")
+    submit(client, headers)
+    response = prompt(client, headers)
+    assert response["ask"] is ask
+    assert bool(response["email"]) is ask
 
 
 def test_subscriber_history(client, headers, admin, person):
