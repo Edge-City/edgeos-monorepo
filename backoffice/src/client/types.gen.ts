@@ -1994,6 +1994,14 @@ export type BlockRangeResult = {
     booking_ids: Array<(string)>;
 };
 
+export type Body_humans_upload_newsletter_opt_outs = {
+    file: (Blob | File);
+};
+
+export type Body_humans_upload_newsletter_subscribers = {
+    file: (Blob | File);
+};
+
 /**
  * One occupant.
  *
@@ -2571,18 +2579,14 @@ export type CompanionParticipation = {
 export type ConsentPublic = {
     terms_version: (string | null);
     terms_url: (string | null);
+    privacy_url: (string | null);
     terms_accepted_version: (string | null);
     terms_accepted_at: (string | null);
-    updates_opt_in: UpdatesOptIn;
-    updates_opt_in_at: (string | null);
-    updates_opt_in_source: (string | null);
     needs_terms: boolean;
-    ask_updates: boolean;
 };
 
 export type ConsentUpdate = {
     terms_version: string;
-    updates_opt_in: (boolean | null);
 };
 
 /**
@@ -4146,6 +4150,7 @@ export type HumanMe = {
     residence?: (string | null);
     picture_url?: (string | null);
     consent: ConsentPublic;
+    newsletter: NewsletterPublic;
 };
 
 /**
@@ -4810,6 +4815,26 @@ export type MyGroupWithMembers = {
     members?: Array<GroupMemberPublic>;
     is_leader?: boolean;
 };
+
+export type NewsletterPublic = {
+    ask: boolean;
+    email: (string | null);
+};
+
+export type NewsletterStatus = {
+    subscribers: number;
+    opted_out: number;
+    list_updated_at: (string | null);
+    opt_outs_updated_at: (string | null);
+    queued: number;
+    ready: boolean;
+};
+
+export type NewsletterUpdate = {
+    action: 'seen' | 'yes' | 'no';
+};
+
+export type action = 'seen' | 'yes' | 'no';
 
 /**
  * Response when human has no participation in the popup.
@@ -7031,6 +7056,8 @@ export type TenantAnonymousPublic = {
     help_email?: (string | null);
     consent_terms_version?: (string | null);
     consent_terms_url?: (string | null);
+    consent_privacy_url?: (string | null);
+    newsletter_url?: (string | null);
     id: string;
     active_popup_slug?: (string | null);
 };
@@ -7088,6 +7115,8 @@ export type TenantPublic = {
     help_email?: (string | null);
     consent_terms_version?: (string | null);
     consent_terms_url?: (string | null);
+    consent_privacy_url?: (string | null);
+    newsletter_url?: (string | null);
     id: string;
     meta_capi_configured?: boolean;
     ga_mp_configured?: boolean;
@@ -7115,6 +7144,8 @@ export type TenantSmtpTestResponse = {
 export type TenantUpdate = {
     consent_terms_version?: (string | null);
     consent_terms_url?: (string | null);
+    consent_privacy_url?: (string | null);
+    newsletter_url?: (string | null);
     theme_config?: ({
     [key: string]: unknown;
 } | null);
@@ -7501,8 +7532,6 @@ export type TrialVerify = {
     email: string;
     code: string;
 };
-
-export type UpdatesOptIn = 'not_asked' | 'yes' | 'no';
 
 /**
  * Request to login a user.
@@ -10413,11 +10442,37 @@ export type HumansSubmitConsentData = {
 
 export type HumansSubmitConsentResponse = (ConsentPublic);
 
-export type HumansExportUpdatesOptInData = {
+export type HumansSubmitNewsletterData = {
+    requestBody: NewsletterUpdate;
+};
+
+export type HumansSubmitNewsletterResponse = (void);
+
+export type HumansGetNewsletterStatusData = {
     xTenantId?: (string | null);
 };
 
-export type HumansExportUpdatesOptInResponse = (string);
+export type HumansGetNewsletterStatusResponse = (NewsletterStatus);
+
+export type HumansUploadNewsletterSubscribersData = {
+    formData: Body_humans_upload_newsletter_subscribers;
+    xTenantId?: (string | null);
+};
+
+export type HumansUploadNewsletterSubscribersResponse = (NewsletterStatus);
+
+export type HumansUploadNewsletterOptOutsData = {
+    formData: Body_humans_upload_newsletter_opt_outs;
+    xTenantId?: (string | null);
+};
+
+export type HumansUploadNewsletterOptOutsResponse = (NewsletterStatus);
+
+export type HumansExportNewsletterQueueData = {
+    xTenantId?: (string | null);
+};
+
+export type HumansExportNewsletterQueueResponse = (string);
 
 export type HumansHasCurrentHumanActiveTicketData = {
     popupId: string;
