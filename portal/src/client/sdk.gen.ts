@@ -9039,7 +9039,7 @@ export class HumansService {
      * @param data The data for the request.
      * @param data.formData
      * @param data.xTenantId
-     * @returns NewsletterStatus Successful Response
+     * @returns NewsletterUploadResult Successful Response
      * @throws ApiError
      */
     public static uploadNewsletterSubscribers(data: HumansUploadNewsletterSubscribersData): CancelablePromise<HumansUploadNewsletterSubscribersResponse> {
@@ -9062,7 +9062,7 @@ export class HumansService {
      * @param data The data for the request.
      * @param data.formData
      * @param data.xTenantId
-     * @returns NewsletterStatus Successful Response
+     * @returns NewsletterUploadResult Successful Response
      * @throws ApiError
      */
     public static uploadNewsletterOptOuts(data: HumansUploadNewsletterOptOutsData): CancelablePromise<HumansUploadNewsletterOptOutsResponse> {

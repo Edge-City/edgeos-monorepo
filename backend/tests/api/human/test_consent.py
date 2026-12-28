@@ -263,17 +263,37 @@ def test_concurrent_actions_and_upload(client, db, headers, admin, person):
 def test_verified_email_required(client, admin, person, headers, verified):
     upload(client, admin, "subscribers", "other@example.com")
     upload(client, admin, "opt-outs")
-    submit(client, headers)
     caller = auth(
         create_access_token(
             subject=person.id, token_type="human", verified_email=verified
         )
     )
+    assert not submit(client, caller).json()["needs_terms"]
     assert prompt(client, caller) == SKIP
-    for result in (submit(client, caller), action(client, caller, "yes")):
-        assert result.status_code == 409
-        assert result.json()["detail"]["code"] == "reauth_required"
+    result = action(client, caller, "yes")
+    assert result.status_code == 409
+    assert result.json()["detail"]["code"] == "reauth_required"
     assert prompt(client, headers)["ask"]
+
+
+@pytest.mark.parametrize(
+    ("kind", "count"), [("subscribers", "subscribers"), ("opt-outs", "opted_out")]
+)
+@pytest.mark.usefixtures("person")
+def test_upload_skips_bad_addresses(client, admin, kind, count):
+    result = upload(
+        client,
+        admin,
+        kind,
+        "valid@example.com",
+        "",
+        "invalid",
+        "  ",
+        "VALID@example.com",
+    )
+    assert result.pop("skipped") == 3
+    assert result[count] == 1
+    assert client.get(ADMIN, headers=admin).json() == result
 
 
 @pytest.mark.parametrize(

@@ -51,6 +51,7 @@ from app.api.human.schemas import (
     HumanUpdate,
     NewsletterStatus,
     NewsletterUpdate,
+    NewsletterUploadResult,
     parse_human_filters,
 )
 from app.api.shared.enums import HumanRating, UserRole
@@ -223,7 +224,7 @@ def submit_consent(
     data: ConsentUpdate,
     current_user: CurrentHumanMainSession,
     db: SessionDep,
-    token: Annotated[TokenPayload, Depends(_portal_token)],
+    _: Annotated[TokenPayload, Depends(_portal_token)],
 ) -> ConsentPublic:
     # Keep the version stable through the tenant-qualified human update.
     tenant = db.exec(
@@ -232,9 +233,7 @@ def submit_consent(
         .with_for_update(read=True)
     ).one()
     require_active_tenant(db, tenant.id)
-    return consent.record_consent(
-        db, current_user.id, tenant, data, token.verified_email
-    )
+    return consent.record_consent(db, current_user.id, tenant, data)
 
 
 @router.post("/me/newsletter", status_code=204)
@@ -270,14 +269,14 @@ def get_newsletter_status(
 @router.post("/newsletter/subscribers")
 def upload_newsletter_subscribers(
     tenant_id: NewsletterAdmin, db: SessionDep, file: UploadFile, _: TenantSession
-) -> NewsletterStatus:
+) -> NewsletterUploadResult:
     return consent.upload(db, tenant_id, file, subscribers=True)
 
 
 @router.post("/newsletter/opt-outs")
 def upload_newsletter_opt_outs(
     tenant_id: NewsletterAdmin, db: SessionDep, file: UploadFile, _: TenantSession
-) -> NewsletterStatus:
+) -> NewsletterUploadResult:
     return consent.upload(db, tenant_id, file, subscribers=False)
 
 

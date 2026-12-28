@@ -4836,6 +4836,16 @@ export type NewsletterUpdate = {
 
 export type action = 'seen' | 'yes' | 'no';
 
+export type NewsletterUploadResult = {
+    subscribers: number;
+    opted_out: number;
+    list_updated_at: (string | null);
+    opt_outs_updated_at: (string | null);
+    queued: number;
+    ready: boolean;
+    skipped: number;
+};
+
 /**
  * Response when human has no participation in the popup.
  */
@@ -10459,14 +10469,14 @@ export type HumansUploadNewsletterSubscribersData = {
     xTenantId?: (string | null);
 };
 
-export type HumansUploadNewsletterSubscribersResponse = (NewsletterStatus);
+export type HumansUploadNewsletterSubscribersResponse = (NewsletterUploadResult);
 
 export type HumansUploadNewsletterOptOutsData = {
     formData: Body_humans_upload_newsletter_opt_outs;
     xTenantId?: (string | null);
 };
 
-export type HumansUploadNewsletterOptOutsResponse = (NewsletterStatus);
+export type HumansUploadNewsletterOptOutsResponse = (NewsletterUploadResult);
 
 export type HumansExportNewsletterQueueData = {
     xTenantId?: (string | null);

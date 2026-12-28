@@ -22481,6 +22481,58 @@ export const NewsletterUpdateSchema = {
     title: 'NewsletterUpdate'
 } as const;
 
+export const NewsletterUploadResultSchema = {
+    properties: {
+        subscribers: {
+            type: 'integer',
+            title: 'Subscribers'
+        },
+        opted_out: {
+            type: 'integer',
+            title: 'Opted Out'
+        },
+        list_updated_at: {
+            anyOf: [
+                {
+                    type: 'string',
+                    format: 'date-time'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'List Updated At'
+        },
+        opt_outs_updated_at: {
+            anyOf: [
+                {
+                    type: 'string',
+                    format: 'date-time'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Opt Outs Updated At'
+        },
+        queued: {
+            type: 'integer',
+            title: 'Queued'
+        },
+        ready: {
+            type: 'boolean',
+            title: 'Ready'
+        },
+        skipped: {
+            type: 'integer',
+            title: 'Skipped'
+        }
+    },
+    type: 'object',
+    required: ['subscribers', 'opted_out', 'list_updated_at', 'opt_outs_updated_at', 'queued', 'ready', 'skipped'],
+    title: 'NewsletterUploadResult'
+} as const;
+
 export const NoParticipationSchema = {
     properties: {
         type: {

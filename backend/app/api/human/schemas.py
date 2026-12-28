@@ -156,6 +156,10 @@ class NewsletterStatus(BaseModel):
     ready: bool
 
 
+class NewsletterUploadResult(NewsletterStatus):
+    skipped: int
+
+
 class HumanMe(HumanSelfPublic):
     consent: ConsentPublic
     newsletter: NewsletterPublic

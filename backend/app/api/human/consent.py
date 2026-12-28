@@ -16,6 +16,7 @@ from app.api.human.schemas import (
     NewsletterPublic,
     NewsletterStatus,
     NewsletterUpdate,
+    NewsletterUploadResult,
 )
 from app.api.tenant.models import Tenants
 from app.core.dependencies.users import require_active_tenant
@@ -36,20 +37,13 @@ def consent_status(human: Humans, tenant: Tenants) -> ConsentPublic:
     )
 
 
-def _verified_human(
-    db: Session, human_id: uuid.UUID, tenant_id: uuid.UUID, verified_email: str | None
-) -> Humans:
-    human = db.exec(
+def _locked_human(db: Session, human_id: uuid.UUID, tenant_id: uuid.UUID) -> Humans:
+    return db.exec(
         select(Humans)
         .where(Humans.id == human_id, Humans.tenant_id == tenant_id)
         .with_for_update()
         .execution_options(populate_existing=True)
     ).one()
-    if not verified_email or normalize_email(verified_email) != normalize_email(
-        human.email
-    ):
-        raise HTTPException(409, detail={"code": "reauth_required"})
-    return human
 
 
 def record_consent(
@@ -57,13 +51,12 @@ def record_consent(
     human_id: uuid.UUID,
     tenant: Tenants,
     data: ConsentUpdate,
-    verified_email: str | None,
 ) -> ConsentPublic:
     if tenant.consent_terms_version is None:
         raise HTTPException(409, detail={"code": "terms_not_configured"})
     if data.terms_version != tenant.consent_terms_version:
         raise HTTPException(409, detail={"code": "terms_version_stale"})
-    human = _verified_human(db, human_id, tenant.id, verified_email)
+    human = _locked_human(db, human_id, tenant.id)
     if human.terms_accepted_version != data.terms_version:
         human.terms_accepted_version = data.terms_version
         human.terms_accepted_at = datetime.now(UTC)
@@ -118,8 +111,10 @@ def record_prompt(
         .execution_options(populate_existing=True)
     ).one()
     require_active_tenant(db, tenant_id)
-    human = _verified_human(db, human_id, tenant_id, verified_email)
+    human = _locked_human(db, human_id, tenant_id)
     email = normalize_email(human.email)
+    if not email or normalize_email(verified_email) != email:
+        raise HTTPException(409, detail={"code": "reauth_required"})
     now = datetime.now(UTC)
     answer = None if data.action == "seen" else data.action
     contact = db.get(NewsletterContact, (tenant_id, email)) if answer == "yes" else None
@@ -193,7 +188,7 @@ def newsletter_status(db: Session, tenant: Tenants) -> NewsletterStatus:
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 
 
-def _emails(file: UploadFile) -> set[str]:
+def _emails(file: UploadFile) -> tuple[set[str], int]:
     raw = file.file.read(MAX_UPLOAD_BYTES + 1)
     if len(raw) > MAX_UPLOAD_BYTES:
         raise HTTPException(413, detail={"code": "file_too_large"})
@@ -207,23 +202,29 @@ def _emails(file: UploadFile) -> set[str]:
             raise invalid
         index = header.index("email")
         emails = set()
+        skipped = 0
         for row in rows:
             if not row:
+                skipped += 1
                 continue
             if len(row) != len(header):
                 raise invalid
             email = normalize_email(row[index])
-            validate_email(email, check_deliverability=False)
+            try:
+                validate_email(email, check_deliverability=False)
+            except EmailNotValidError:
+                skipped += 1
+                continue
             emails.add(email)
-        return emails
-    except (csv.Error, UnicodeDecodeError, EmailNotValidError):
+        return emails, skipped
+    except (csv.Error, UnicodeDecodeError):
         raise invalid from None
 
 
 def upload(
     db: Session, tenant_id: uuid.UUID, file: UploadFile, *, subscribers: bool
-) -> NewsletterStatus:
-    emails = _emails(file)
+) -> NewsletterUploadResult:
+    emails, skipped = _emails(file)
     if subscribers and not emails:
         raise HTTPException(422, detail={"code": "empty_subscribers"})
     tenant = db.exec(
@@ -272,4 +273,4 @@ def upload(
         tenant.newsletter_opt_outs_updated_at = now
     result = newsletter_status(db, tenant)
     db.commit()
-    return result
+    return NewsletterUploadResult(**result.model_dump(), skipped=skipped)
