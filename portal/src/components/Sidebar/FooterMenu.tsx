@@ -117,7 +117,7 @@ const FooterMenu = () => {
                 rel="noopener noreferrer"
               >
                 <Newspaper className="size-4" />
-                <span className="ml-3 truncate text-xs font-semibold group-data-[collapsible=icon]:hidden">
+                <span className="text-sm font-medium group-data-[collapsible=icon]:hidden">
                   {t("newsletter.link", { tenant: tenant.name })}
                 </span>
               </a>
