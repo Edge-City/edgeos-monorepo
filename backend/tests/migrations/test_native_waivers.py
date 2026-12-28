@@ -12,7 +12,7 @@ from sqlalchemy import Connection, Engine, create_engine, inspect, text
 from sqlalchemy.exc import DBAPIError
 
 REVISION = "6e67ada5fa7e"
-PREVIOUS = "7b1e5c8d42fa"
+PREVIOUS = "d5a8c3f1e7b4"
 
 _TEMPLATE = """
     INSERT INTO waiver_templates (id, tenant_id, popup_id, title, draft_content)

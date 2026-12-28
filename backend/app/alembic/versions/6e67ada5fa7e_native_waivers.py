@@ -1,7 +1,7 @@
 """Add native waiver evidence, scoped staff access, and signing kiosks.
 
 Revision ID: 6e67ada5fa7e
-Revises: 7b1e5c8d42fa
+Revises: d5a8c3f1e7b4
 """
 
 import sqlalchemy as sa
@@ -11,7 +11,7 @@ from sqlalchemy.dialects import postgresql
 from app.alembic.utils import add_tenant_table_permissions
 
 revision = "6e67ada5fa7e"
-down_revision = "7b1e5c8d42fa"
+down_revision = "d5a8c3f1e7b4"
 branch_labels = None
 depends_on = None
 
