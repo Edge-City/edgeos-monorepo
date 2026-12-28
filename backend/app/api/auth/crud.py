@@ -20,6 +20,7 @@ from app.core.concurrency import run_async
 from app.core.config import settings
 from app.core.logging import recipient_ref
 from app.core.redis import (
+    AUTH_CODE_MISSING,
     auth_code_store,
     is_redis_available,
     login_rate_limiter,
@@ -69,6 +70,72 @@ def check_rate_limit(identifier: str) -> None:
         )
 
 
+def _clear_database_code(session: Session, account: Users | Humans) -> None:
+    account.auth_code = None
+    account.code_expiration = None
+    account.auth_attempts = 0
+    if isinstance(account, Humans):
+        account.auth_code_origin = None
+    session.commit()
+
+
+def _redis_verified(result: tuple[bool, str] | None) -> bool:
+    """Only an unavailable store or an actual miss permits database lookup."""
+    if result is None:
+        return False
+    valid, error = result
+    if valid:
+        return True
+    if error == AUTH_CODE_MISSING:
+        return False
+    raise HTTPException(status_code=429 if "Maximum" in error else 401, detail=error)
+
+
+def _verify_account_code(
+    session: Session,
+    account: Users | Humans,
+    code: str,
+    redis_result: tuple[bool, str] | None,
+    expected_origin: str = "portal",
+) -> None:
+    if _redis_verified(redis_result):
+        # Codes issued before this change can still have an older database
+        # copy. Never expose it when Redis consumes its key.
+        if account.auth_code and (
+            not isinstance(account, Humans)
+            or (account.auth_code_origin or "portal") == expected_origin
+        ):
+            _clear_database_code(session, account)
+        return
+    if account.auth_code:
+        # Re-read under lock: a simultaneous submission may have consumed
+        # this code or incremented its counter since the account lookup.
+        identity = account.email, account.tenant_id
+        session.refresh(account, with_for_update=True)
+        if identity != (account.email, account.tenant_id):
+            raise HTTPException(401, detail="Authentication failed")
+    if not account.auth_code or not account.code_expiration:
+        if redis_result is not None:
+            raise HTTPException(401, detail=AUTH_CODE_MISSING)
+        raise HTTPException(400, detail="No authentication code pending")
+    if account.auth_attempts >= MAX_AUTH_ATTEMPTS:
+        raise HTTPException(
+            429,
+            detail="Maximum authentication attempts exceeded. Please request a new code.",
+        )
+    if (
+        isinstance(account, Humans)
+        and (account.auth_code_origin or "portal") != expected_origin
+    ):
+        raise HTTPException(401, detail="Invalid authentication code")
+    valid, error = is_code_valid(account.auth_code, code, account.code_expiration)
+    if not valid:
+        account.auth_attempts += 1
+        session.commit()
+        raise HTTPException(401, detail=error)
+    _clear_database_code(session, account)
+
+
 def login_user(
     session: Session,
     email: str,
@@ -103,8 +170,9 @@ def login_user(
     auth_code = generate_auth_code()
 
     # Try Redis first, fall back to database
-    if is_redis_available():
-        auth_code_store.store_user_code(user.id, auth_code)
+    if is_redis_available() and auth_code_store.store_user_code(user.id, auth_code):
+        if user.auth_code:
+            _clear_database_code(session, user)
         logger.debug("Auth code stored in Redis for user: {}", recipient_ref(email))
     else:
         # Fall back to database storage
@@ -178,55 +246,12 @@ def authenticate_user(
     # code issued pre-suspension cannot mint a session.
     check_tenant_not_suspended(session, user.tenant_id)
 
-    # Try Redis first, fall back to database
-    if is_redis_available():
-        is_valid, error_message = auth_code_store.verify_user_code(user.id, code)
-        if not is_valid:
-            if "Maximum" in error_message:
-                raise HTTPException(
-                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                    detail=error_message,
-                )
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail=error_message,
-            )
-    else:
-        # Fall back to database verification
-        if not user.auth_code or not user.code_expiration:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="No authentication code pending",
-            )
-
-        if user.auth_attempts >= MAX_AUTH_ATTEMPTS:
-            raise HTTPException(
-                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail="Maximum authentication attempts exceeded. Please request a new code.",
-            )
-
-        is_valid, error_message = is_code_valid(
-            stored_code=user.auth_code,
-            provided_code=code,
-            expiration=user.code_expiration,
-        )
-
-        if not is_valid:
-            user.auth_attempts += 1
-            session.add(user)
-            session.commit()
-
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail=error_message,
-            )
-
-        # Clear database auth code on success
-        user.auth_code = None
-        user.code_expiration = None
-        user.auth_attempts = 0
-        session.add(user)
-        session.commit()
+    redis_result = (
+        auth_code_store.verify_user_code(user.id, code)
+        if is_redis_available()
+        else None
+    )
+    _verify_account_code(session, user, code, redis_result)
 
     # Defense-in-depth: re-check role allow-list after OTP success. Returns 404
     # (mirroring the unknown-email branch) so role enumeration is not possible
@@ -264,10 +289,11 @@ def _send_human_code(
     tenant = session.get(Tenants, tenant_id)
     recipient = human.email
 
-    if is_redis_available():
-        auth_code_store.store_human_code(
-            tenant_id, human.email, auth_code, is_pending=False, origin=origin
-        )
+    if is_redis_available() and auth_code_store.store_human_code(
+        tenant_id, human.email, auth_code, is_pending=False, origin=origin
+    ):
+        if human.auth_code and (human.auth_code_origin or "portal") == origin:
+            _clear_database_code(session, human)
         logger.debug(
             "Auth code stored in Redis for existing human: {}",
             recipient_ref(human.email),
@@ -374,27 +400,33 @@ def login_human(
 
     # Human doesn't exist: create pending record
     auth_code = generate_auth_code()
-    if is_redis_available():
-        # Store pending human data and auth code in Redis
-        pending_human_store.store(
+    pending_statement = (
+        select(PendingHumans)
+        .where(
+            email_equals(PendingHumans.email, data.email),
+            PendingHumans.tenant_id == data.tenant_id,
+        )
+        .with_for_update()
+    )
+    pending_human = session.exec(pending_statement).first()
+    if (
+        is_redis_available()
+        and pending_human_store.store(
             tenant_id=data.tenant_id,
             email=data.email,
             picture_url=data.picture_url,
             red_flag=False,
         )
-        auth_code_store.store_human_code(
+        and auth_code_store.store_human_code(
             data.tenant_id, data.email, auth_code, is_pending=True
         )
+    ):
+        if pending_human:
+            session.delete(pending_human)
+            session.commit()
         logger.debug("Pending human stored in Redis: {}", recipient_ref(data.email))
     else:
-        # Fall back to database storage
         code_expiration = create_code_expiration(CODE_EXPIRATION_MINUTES)
-
-        pending_statement = select(PendingHumans).where(
-            email_equals(PendingHumans.email, data.email),
-            PendingHumans.tenant_id == data.tenant_id,
-        )
-        pending_human = session.exec(pending_statement).first()
 
         if pending_human:
             # Update existing pending record with new auth code
@@ -498,89 +530,30 @@ def authenticate_human(
     existing_human = session.exec(human_statement).first()
 
     if existing_human:
-        # Human exists: authenticate
-        if is_redis_available():
-            is_valid, error_message = auth_code_store.verify_human_code(
+        redis_result = (
+            auth_code_store.verify_human_code(
                 tenant_id, email, code, is_pending=False, origin=expected_origin
             )
-            if not is_valid:
-                if "Maximum" in error_message:
-                    raise HTTPException(
-                        status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                        detail=error_message,
-                    )
-                raise HTTPException(
-                    status_code=status.HTTP_401_UNAUTHORIZED,
-                    detail=error_message,
-                )
-        else:
-            # Fall back to database verification
-            if not existing_human.auth_code or not existing_human.code_expiration:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="No authentication code pending",
-                )
-
-            if existing_human.auth_attempts >= MAX_AUTH_ATTEMPTS:
-                raise HTTPException(
-                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                    detail="Maximum authentication attempts exceeded. Please request a new code.",
-                )
-
-            stored_origin = existing_human.auth_code_origin or "portal"
-            if stored_origin != expected_origin:
-                # Same human, valid code in storage, but emitted by a
-                # different flow. Reject without leaking which flow.
-                raise HTTPException(
-                    status_code=status.HTTP_401_UNAUTHORIZED,
-                    detail="Invalid authentication code",
-                )
-
-            is_valid, error_message = is_code_valid(
-                stored_code=existing_human.auth_code,
-                provided_code=code,
-                expiration=existing_human.code_expiration,
-            )
-
-            if not is_valid:
-                existing_human.auth_attempts += 1
-                session.add(existing_human)
-                session.commit()
-
-                raise HTTPException(
-                    status_code=status.HTTP_401_UNAUTHORIZED,
-                    detail=error_message,
-                )
-
-            # Clear auth code and reset attempts
-            existing_human.auth_code = None
-            existing_human.code_expiration = None
-            existing_human.auth_attempts = 0
-            existing_human.auth_code_origin = None
-            session.add(existing_human)
-            session.commit()
+            if is_redis_available()
+            else None
+        )
+        _verify_account_code(
+            session, existing_human, code, redis_result, expected_origin
+        )
 
         _link_pending_attendees_after_auth(session, existing_human)
         logger.info("Human authenticated successfully: {}", recipient_ref(email))
         return existing_human
 
-    # Human doesn't exist: use pending human flow
-    if is_redis_available():
-        # Verify code from Redis
-        is_valid, error_message = auth_code_store.verify_human_code(
-            tenant_id, email, code, is_pending=True
-        )
-        if not is_valid:
-            if "Maximum" in error_message:
-                raise HTTPException(
-                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                    detail=error_message,
-                )
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail=error_message,
-            )
-
+    # Pending registrations belong exclusively to the portal flow.
+    if expected_origin != "portal":
+        raise HTTPException(401, detail="Invalid authentication code")
+    redis_result = (
+        auth_code_store.verify_human_code(tenant_id, email, code, is_pending=True)
+        if is_redis_available()
+        else None
+    )
+    if _redis_verified(redis_result):
         # Get pending human data from Redis
         pending_data = pending_human_store.get(tenant_id, email)
         if not pending_data:
@@ -609,9 +582,15 @@ def authenticate_human(
             email_equals(PendingHumans.email, email),
             PendingHumans.tenant_id == tenant_id,
         )
-        pending_human = session.exec(pending_statement).first()
+        pending_human = session.exec(
+            pending_statement.with_for_update().execution_options(
+                populate_existing=True
+            )
+        ).first()
 
         if not pending_human:
+            if redis_result is not None:
+                raise HTTPException(401, detail=AUTH_CODE_MISSING)
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="No pending registration found",
