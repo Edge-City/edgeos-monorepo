@@ -162,6 +162,9 @@ const EXCLUDED_TAGS = new Set([
   "third-party-discovery",
 ])
 const EXCLUDED_PATH_PARTS = [
+  "/humans/me/consent",
+  "/humans/me/newsletter",
+  "/humans/newsletter",
   "/webhook",
   "/portal/",
   "/checkout",

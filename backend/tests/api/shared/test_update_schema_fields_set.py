@@ -31,7 +31,7 @@ from datetime import date, datetime
 from typing import Any, Union, get_args, get_origin
 
 import pytest
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 import app.api as api_package
 
@@ -60,6 +60,7 @@ NO_SAMPLEABLE_FIELDS = {
     "app.api.event.schemas.RecurrenceUpdate",  # recurrence: RecurrenceRule | None
     "app.api.popup.schemas.PopupHomeUpdate",  # enabled + html + version atomically
     "app.api.human.schemas.HumanDirectorySettingsUpdate",  # listed + shared_fields atomically
+    "app.api.human.schemas.NewsletterUpdate",  # action is a Literal
 }
 
 
@@ -184,6 +185,13 @@ def test_empty_payload_marks_no_fields(schema_path: str) -> None:
         "attributes; guard the assignment with `in self.model_fields_set` or they "
         "will be NULLed on every PATCH."
     )
+
+
+def test_consent_requires_version() -> None:
+    schema = UPDATE_SCHEMAS["app.api.human.schemas.ConsentUpdate"]
+    with pytest.raises(ValidationError):
+        schema()
+    assert schema(terms_version="v1").model_dump() == {"terms_version": "v1"}
 
 
 @pytest.mark.parametrize("schema_path", sorted(UPDATE_SCHEMAS))

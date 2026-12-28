@@ -1,6 +1,6 @@
 import uuid
 from datetime import date, datetime
-from typing import ClassVar
+from typing import ClassVar, Literal
 
 from pydantic import BaseModel, ConfigDict, field_validator
 from pydantic import Field as PydanticField
@@ -123,6 +123,46 @@ class HumanSelfPublic(BaseModel):
     picture_url: str | None = None
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class ConsentUpdate(BaseModel):
+    terms_version: str = PydanticField(max_length=64)
+
+
+class ConsentPublic(BaseModel):
+    terms_version: str | None
+    terms_url: str | None
+    privacy_url: str | None
+    terms_accepted_version: str | None
+    terms_accepted_at: datetime | None
+    needs_terms: bool
+
+
+class NewsletterUpdate(BaseModel):
+    action: Literal["seen", "yes", "no"]
+
+
+class NewsletterPublic(BaseModel):
+    ask: bool
+    email: str | None
+
+
+class NewsletterStatus(BaseModel):
+    subscribers: int
+    opted_out: int
+    list_updated_at: datetime | None
+    opt_outs_updated_at: datetime | None
+    queued: int
+    ready: bool
+
+
+class NewsletterUploadResult(NewsletterStatus):
+    skipped: int
+
+
+class HumanMe(HumanSelfPublic):
+    consent: ConsentPublic
+    newsletter: NewsletterPublic
 
 
 class HumanPublic(HumanSelfPublic):

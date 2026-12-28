@@ -4,16 +4,20 @@ from typing import TYPE_CHECKING
 
 from sqlalchemy import (
     Boolean,
+    CheckConstraint,
     DateTime,
     Index,
     Numeric,
     String,
     Text,
     UniqueConstraint,
+    event,
     func,
+    inspect,
     text,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
+from sqlalchemy.orm.attributes import flag_modified
 from sqlmodel import Column, Field, Relationship, SQLModel
 
 from app.api.group.models import GroupLeaders, GroupMembers
@@ -27,6 +31,35 @@ if TYPE_CHECKING:
     from app.api.attendee.models import Attendees
     from app.api.group.models import Groups
     from app.api.tenant.models import Tenants
+
+
+class NewsletterContact(SQLModel, table=True):
+    __tablename__ = "newsletter_contacts"
+    __table_args__ = (CheckConstraint("status IN ('subscribed', 'opted_out')"),)
+
+    tenant_id: uuid.UUID = Field(
+        foreign_key="tenants.id", primary_key=True, ondelete="CASCADE"
+    )
+    email: str = Field(primary_key=True)
+    status: str
+    updated_at: datetime = Field(sa_type=DateTime(timezone=True))
+
+
+class NewsletterPrompt(SQLModel, table=True):
+    __tablename__ = "newsletter_prompts"
+    __table_args__ = (CheckConstraint("answer IN ('yes', 'no')"),)
+
+    tenant_id: uuid.UUID = Field(
+        foreign_key="tenants.id", primary_key=True, ondelete="CASCADE"
+    )
+    email: str = Field(primary_key=True)
+    seen_at: datetime = Field(sa_type=DateTime(timezone=True))
+    answer: str | None = None
+    answered_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
+    source: str | None = Field(default=None, max_length=64)
+    subscribed_at: datetime | None = Field(
+        default=None, sa_type=DateTime(timezone=True)
+    )
 
 
 class Humans(HumanBase, table=True):
@@ -47,6 +80,11 @@ class Humans(HumanBase, table=True):
             UUID(as_uuid=True),
             primary_key=True,
         ),
+    )
+
+    terms_accepted_version: str | None = Field(default=None, max_length=64)
+    terms_accepted_at: datetime | None = Field(
+        default=None, sa_column=Column(DateTime(timezone=True))
     )
 
     # Public profile share link (SIM-108). The token is opaque, generated on
@@ -116,6 +154,23 @@ class Humans(HumanBase, table=True):
 
 
 register_email_normalization(Humans, "email")
+register_email_normalization(NewsletterContact, "email")
+register_email_normalization(NewsletterPrompt, "email")
+
+
+@event.listens_for(Humans, "before_update")
+def _invalidate_email_challenge(_mapper, _connection, human: Humans) -> None:
+    # Runs after normalization, so case-only edits keep the same recipient.
+    if not inspect(human).attrs.email.history.has_changes():
+        return
+    human.auth_code = None
+    human.code_expiration = None
+    human.auth_attempts = 0
+    human.auth_code_origin = None
+    # A code may have been issued since this instance was loaded. Include the
+    # reset in the email UPDATE even when the local values were already empty.
+    for field in ("auth_code", "code_expiration", "auth_attempts", "auth_code_origin"):
+        flag_modified(human, field)
 
 
 class HumanDirectorySettings(SQLModel, table=True):

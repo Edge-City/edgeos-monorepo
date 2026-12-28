@@ -3,7 +3,16 @@ import uuid
 from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, HTTPException, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    Header,
+    HTTPException,
+    Response,
+    UploadFile,
+    status,
+)
+from sqlmodel import select
 
 from app.api.api_key import crud as api_key_crud
 from app.api.api_key.schemas import ApiKeyPublic
@@ -16,13 +25,15 @@ from app.api.badge.schemas import (
     PublicProfileSettings,
     PublicProfileSettingsUpdate,
 )
-from app.api.human import crud
+from app.api.human import consent, crud
 from app.api.human.activity_crud import build_human_activity, note_log_to_item
 from app.api.human.activity_schemas import HumanActivityCreate, HumanActivityItem
 from app.api.human.crud import HardDeleteSummary
-from app.api.human.models import HumanComment
+from app.api.human.models import HumanComment, Humans
 from app.api.human.privacy import public_display_name
 from app.api.human.schemas import (
+    ConsentPublic,
+    ConsentUpdate,
     HumanCommentCreate,
     HumanCommentPublic,
     HumanCommentUpdate,
@@ -31,16 +42,21 @@ from app.api.human.schemas import (
     HumanDirectorySettingsUpdate,
     HumanEnrichmentFactCreate,
     HumanEnrichmentFactPublic,
+    HumanMe,
     HumanPortalPublic,
     HumanProfileStats,
     HumanProfileUpdate,
     HumanPublic,
     HumanSelfPublic,
     HumanUpdate,
+    NewsletterStatus,
+    NewsletterUpdate,
+    NewsletterUploadResult,
     parse_human_filters,
 )
 from app.api.shared.enums import HumanRating, UserRole
 from app.api.shared.response import ListModel, PaginationLimit, PaginationSkip, Paging
+from app.api.tenant.models import Tenants
 from app.core.concurrency import run_async
 from app.core.dependencies.tenants import PublicTenant
 from app.core.dependencies.users import (
@@ -50,6 +66,7 @@ from app.core.dependencies.users import (
     AdminOrApiKeySession_HumansWrite,
     CurrentAdmin,
     CurrentHuman,
+    CurrentHumanMainSession,
     CurrentOperator,
     CurrentSuperadmin,
     HumanTenantSession,
@@ -58,6 +75,8 @@ from app.core.dependencies.users import (
     UserOrApiKey_HumansRead,
     UserOrApiKeySession_HumansRead,
     needs,
+    require_active_tenant,
+    require_human_scope,
 )
 from app.core.rate_limit import RateLimit
 from app.core.security import TokenPayload, get_token_payload
@@ -168,14 +187,113 @@ def create_human(
 
 @router.get(
     "/me",
-    response_model=HumanSelfPublic,
+    response_model=HumanMe,
     summary="Get your profile",
     dependencies=[needs("portal:profile:read")],
 )
 def get_current_human_info(
     current_user: CurrentHuman,
-) -> HumanSelfPublic:
-    return HumanSelfPublic.model_validate(current_user.model_dump())
+    db: HumanTenantSession,
+    main_db: SessionDep,
+    token: Annotated[TokenPayload, Depends(get_token_payload)],
+) -> HumanMe:
+    tenant = main_db.get_one(Tenants, current_user.tenant_id)
+    human = db.get_one(Humans, current_user.id)
+    terms = consent.consent_status(human, tenant)
+    return HumanMe(
+        **HumanSelfPublic.model_validate(human).model_dump(),
+        consent=terms,
+        newsletter=consent.prompt_status(db, human, tenant, terms, token),
+    )
+
+
+_check_consent_scope = require_human_scope("portal:profile:write")
+
+
+def _portal_token(
+    token: Annotated[TokenPayload, Depends(get_token_payload)],
+) -> TokenPayload:
+    if token.issued_via != "portal" or token.via_api_key:
+        raise HTTPException(status_code=403)
+    _check_consent_scope(token)
+    return token
+
+
+@router.post("/me/consent")
+def submit_consent(
+    data: ConsentUpdate,
+    current_user: CurrentHumanMainSession,
+    db: SessionDep,
+    _: Annotated[TokenPayload, Depends(_portal_token)],
+) -> ConsentPublic:
+    # Keep the version stable through the tenant-qualified human update.
+    tenant = db.exec(
+        select(Tenants)
+        .where(Tenants.id == current_user.tenant_id)
+        .with_for_update(read=True)
+    ).one()
+    require_active_tenant(db, tenant.id)
+    return consent.record_consent(db, current_user.id, tenant, data)
+
+
+@router.post("/me/newsletter", status_code=204)
+def submit_newsletter(
+    data: NewsletterUpdate,
+    current_user: CurrentHumanMainSession,
+    db: SessionDep,
+    token: Annotated[TokenPayload, Depends(_portal_token)],
+) -> None:
+    consent.record_prompt(
+        db, current_user.id, current_user.tenant_id, data, token.verified_email
+    )
+
+
+def _newsletter_admin(current_user: CurrentAdmin) -> uuid.UUID:
+    if current_user.role != UserRole.ADMIN or current_user.tenant_id is None:
+        raise HTTPException(status_code=403)
+    return current_user.tenant_id
+
+
+NewsletterAdmin = Annotated[uuid.UUID, Depends(_newsletter_admin)]
+
+
+@router.get("/newsletter")
+def get_newsletter_status(
+    tenant_id: NewsletterAdmin, db: TenantSession, main_db: SessionDep
+) -> NewsletterStatus:
+    return consent.newsletter_status(db, main_db.get_one(Tenants, tenant_id))
+
+
+# TenantSession enforces the same credential guard as the export. Uploads
+# also write tenants (not writable by tenant_role), in one main transaction.
+@router.post("/newsletter/subscribers")
+def upload_newsletter_subscribers(
+    tenant_id: NewsletterAdmin, db: SessionDep, file: UploadFile, _: TenantSession
+) -> NewsletterUploadResult:
+    return consent.upload(db, tenant_id, file, subscribers=True)
+
+
+@router.post("/newsletter/opt-outs")
+def upload_newsletter_opt_outs(
+    tenant_id: NewsletterAdmin, db: SessionDep, file: UploadFile, _: TenantSession
+) -> NewsletterUploadResult:
+    return consent.upload(db, tenant_id, file, subscribers=False)
+
+
+@router.get(
+    "/newsletter/queue.csv",
+    response_class=Response,
+    responses={200: {"content": {"text/csv": {"schema": {"type": "string"}}}}},
+)
+def export_newsletter_queue(tenant_id: NewsletterAdmin, db: TenantSession) -> Response:
+    return Response(
+        consent.queue_csv(db, tenant_id),
+        media_type="text/csv",
+        headers={
+            "Content-Disposition": 'attachment; filename="newsletter-queue.csv"',
+            "Cache-Control": "no-store",
+        },
+    )
 
 
 @router.get(

@@ -31,6 +31,12 @@ class Tenants(TenantBase, table=True):
         Index("ix_tenants_active", "slug", postgresql_where=text("deleted = false")),
     )
 
+    newsletter_list_updated_at: datetime | None = Field(
+        default=None, sa_type=DateTime(timezone=True)
+    )
+    newsletter_opt_outs_updated_at: datetime | None = Field(
+        default=None, sa_type=DateTime(timezone=True)
+    )
     theme_draft_config: dict | None = Field(
         default=None, sa_column=Column(JSONB, nullable=True)
     )

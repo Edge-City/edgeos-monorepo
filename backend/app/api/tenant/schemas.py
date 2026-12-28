@@ -2,8 +2,9 @@ import re
 import uuid
 from datetime import datetime
 from typing import Self
+from urllib.parse import urlsplit
 
-from pydantic import EmailStr, model_validator
+from pydantic import EmailStr, HttpUrl, field_validator, model_validator
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlmodel import Column, Field, SQLModel
 
@@ -62,6 +63,10 @@ class TenantBase(SQLModel):
     ga_measurement_id: str | None = Field(default=None, max_length=64)
     help_enabled: bool = False
     help_email: EmailStr | None = Field(default=None, max_length=255)
+    consent_terms_version: str | None = Field(default=None, max_length=64)
+    consent_terms_url: str | None = Field(default=None, max_length=2048)
+    consent_privacy_url: str | None = Field(default=None, max_length=2048)
+    newsletter_url: str | None = Field(default=None, max_length=2048)
 
 
 def _validate_help_settings(help_enabled: bool | None, help_email: str | None) -> None:
@@ -130,6 +135,11 @@ class TenantCreate(SQLModel):
 
 
 class TenantUpdate(SQLModel):
+    consent_terms_version: str | None = Field(default=None, min_length=1, max_length=64)
+    consent_terms_url: str | None = Field(default=None, max_length=2048)
+    consent_privacy_url: str | None = Field(default=None, max_length=2048)
+    newsletter_url: str | None = Field(default=None, max_length=2048)
+
     theme_config: ValidatedTheme = None
     name: str | None = None
     sender_email: EmailStr | None = None
@@ -158,6 +168,18 @@ class TenantUpdate(SQLModel):
     )
     smtp_tls: bool | None = None
     smtp_ssl: bool | None = None
+
+    @field_validator("consent_terms_url", "consent_privacy_url", "newsletter_url")
+    @classmethod
+    def validate_link(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        if not value.lower().startswith("https://") or not urlsplit(value).hostname:
+            raise ValueError("URL must use HTTPS with a hostname")
+        canonical = str(HttpUrl(value))
+        if len(canonical) > 2048:
+            raise ValueError("Canonical URL exceeds 2048 characters")
+        return canonical
 
     @model_validator(mode="after")
     def validate_custom_domain(self) -> Self:
