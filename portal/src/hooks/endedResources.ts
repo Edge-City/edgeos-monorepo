@@ -14,8 +14,8 @@ import type { Resource } from "@/types/resources"
 type Translator = (key: string, opts?: Record<string, unknown>) => string
 
 /**
- * Sidebar resources for an ended popup. Application points at the home card
- * (root) and stays active; authorized participants retain read-only attendee
+ * Sidebar resources for an ended popup. The first entry is the home card
+ * (root), which useResources swaps for Home where people apply; authorized participants retain read-only attendee
  * passes and payment history. Events and the attendee directory honor the popup's
  * events/directory feature flags. Referrals stay reachable when the backend
  * says this attendee may share, because an ended popup is still a place to

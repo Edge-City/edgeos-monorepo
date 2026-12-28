@@ -106,6 +106,22 @@ describe("useResources", () => {
     ])
   })
 
+  it("puts Home where the closed application row was", () => {
+    if (mocks.city) mocks.city.takes_applications = true
+
+    const { result } = renderHook(() => useResources())
+
+    expect(result.current.resources[0]).toMatchObject({
+      name: "sidebar.home",
+      path: "/portal/summit",
+    })
+    expect(
+      result.current.resources.some(
+        (resource) => resource.name === "sidebar.application",
+      ),
+    ).toBe(false)
+  })
+
   it("treats an active popup past its last day as ended", () => {
     mocks.city = {
       id: "popup-1",

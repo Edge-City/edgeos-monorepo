@@ -20,6 +20,11 @@ const mocks = vi.hoisted(() => ({
   directoryEnabled: false,
   customHomeEnabled: false,
   canShareReferrals: false,
+  doors: [] as Array<{
+    flowId: string
+    slug: string
+    application: { status: string } | null
+  }>,
 }))
 
 type Flow = {
@@ -45,7 +50,7 @@ vi.mock("@/hooks/useAuth", () => ({
 }))
 
 vi.mock("@/hooks/useGatheringDoors", () => ({
-  useGatheringDoors: () => ({ doors: [] }),
+  useGatheringDoors: () => ({ doors: mocks.doors }),
 }))
 
 vi.mock("@/hooks/useHumanPopupAccess", () => ({
@@ -122,6 +127,17 @@ const upsaleFlow = {
   type: "upsale" as const,
 }
 
+const door = (status: string | null, flow = attendeeFlow) => ({
+  flowId: flow.id,
+  slug: flow.slug,
+  application: status ? { status } : null,
+})
+
+const row = (name: string) =>
+  renderHook(() => useResources()).result.current.resources.find(
+    (resource) => resource.name === name && resource.status !== "hidden",
+  )
+
 const visibleCommerce = (
   resources: ReturnType<typeof useResources>["resources"],
 ) =>
@@ -151,6 +167,66 @@ describe("useResources Commerce navigation", () => {
     mocks.directoryEnabled = false
     mocks.customHomeEnabled = false
     mocks.canShareReferrals = false
+    mocks.doors = [door(null)]
+  })
+
+  it.each([
+    [null, undefined, true],
+    ["draft", "portal.door_status.draft", true],
+    ["pending_fee", "status.pending_fee", true],
+    ["in review", "portal.door_status.in_review", true],
+    ["accepted", "portal.door_status.accepted", false],
+    ["rejected", "portal.door_status.rejected", false],
+    ["withdrawn", "portal.door_status.withdrawn", false],
+  ])("shows %s on Home and offers the form only while it opens", (status, chip, formOpens) => {
+    mocks.doors = [door(status)]
+
+    expect(row("sidebar.home")).toMatchObject({ path: "/portal/summit" })
+    expect(row("sidebar.home")?.value).toBe(chip)
+    expect(row("sidebar.application")?.path).toBe(
+      formOpens ? "/portal/summit/application" : undefined,
+    )
+  })
+
+  it("speaks for the named way in when there are several", () => {
+    mocks.doors = [door("accepted"), door("draft", volunteerFlow)]
+
+    expect(row("sidebar.home")?.value).toBeUndefined()
+    expect(row("sidebar.application")).toBeUndefined()
+
+    mocks.flowIdentifier = volunteerFlow.id
+    expect(row("sidebar.home")).toMatchObject({
+      path: "/portal/summit?flow=volunteer-1",
+      value: "portal.door_status.draft",
+    })
+    expect(row("sidebar.application")?.path).toBe(
+      "/portal/summit/application?flow=volunteer-1",
+    )
+  })
+
+  it("names the flow for a draft whose way in is no longer listed", () => {
+    mocks.doors = [{ ...door("draft"), slug: "" }]
+
+    expect(row("sidebar.application")?.path).toBe(
+      "/portal/summit/application?flow=attendee-1",
+    )
+  })
+
+  it("offers no form when there is no way in to open", () => {
+    mocks.doors = []
+
+    expect(row("sidebar.home")).toBeTruthy()
+    expect(row("sidebar.application")).toBeUndefined()
+  })
+
+  it("folds the companion view into Home", () => {
+    mocks.participation = { type: "companion", application_status: "accepted" }
+
+    expect(row("sidebar.home")).toMatchObject({
+      path: "/portal/summit",
+      value: "sidebar.companion",
+    })
+    expect(row("sidebar.companion")).toBeUndefined()
   })
 
   it("shows passes for an assigned ticket with only an application flow and no application", () => {
@@ -207,13 +283,14 @@ describe("useResources Commerce navigation", () => {
       { sales_flow_id: attendeeFlow.id, status: "accepted" },
       { sales_flow_id: volunteerFlow.id, status: "in review" },
     ]
+    mocks.doors = [door("accepted"), door("in review", volunteerFlow)]
 
     const { result } = renderHook(() => useResources())
     const commerce = visibleCommerce(result.current.resources)
     const checkouts = visibleCheckouts(result.current.resources)
 
     expect(commerce.map((resource) => resource.name)).toEqual([
-      "sidebar.application",
+      "sidebar.home",
       "sidebar.passes",
       "sidebar.orders",
     ])
@@ -261,6 +338,7 @@ describe("useResources Commerce navigation", () => {
     const checkouts = visibleCheckouts(result.current.resources)
 
     expect(commerce.map((resource) => resource.name)).toEqual([
+      "sidebar.home",
       "sidebar.application",
       "sidebar.orders",
     ])
@@ -317,6 +395,7 @@ describe("useResources Commerce navigation", () => {
     const commerce = visibleCommerce(result.current.resources)
 
     expect(commerce.map((resource) => resource.name)).toEqual([
+      "sidebar.home",
       "sidebar.application",
       "sidebar.orders",
     ])

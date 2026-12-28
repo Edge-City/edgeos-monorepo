@@ -17,10 +17,12 @@ const buttonVariants = cva(
         destructive:
           "bg-destructive text-destructive-foreground shadow-sm hover:bg-destructive/90",
         outline:
-          "border border-input bg-background shadow-sm hover:bg-accent hover:text-accent-foreground",
+          // Hover tints are mixed from the button's own text colour: a preset's
+          // accent can be a loud brand colour.
+          "border border-input bg-background shadow-sm hover:bg-[color-mix(in_oklab,currentColor_8%,var(--background))]",
         secondary:
           "bg-secondary text-secondary-foreground shadow-sm hover:bg-secondary/80",
-        ghost: "hover:bg-accent hover:text-accent-foreground",
+        ghost: "hover:bg-current/10",
         link: "text-primary underline-offset-4 hover:underline",
       },
       size: {
@@ -85,9 +87,9 @@ const ButtonAnimated: React.FC<ButtonAnimatedProps> = ({
         {
           "portal-btn-primary bg-primary text-primary-foreground hover:bg-primary/90":
             variant === "default",
-          "border border-input bg-card text-card-foreground hover:bg-accent hover:text-accent-foreground":
+          "border border-input bg-card text-card-foreground hover:bg-[color-mix(in_oklab,currentColor_8%,var(--card))]":
             variant === "outline",
-          "hover:bg-accent hover:text-accent-foreground": variant === "ghost",
+          "hover:bg-current/10": variant === "ghost",
           "bg-secondary text-secondary-foreground hover:bg-secondary/80":
             variant === "secondary",
         },

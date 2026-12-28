@@ -16,6 +16,8 @@ export interface Resource {
   path?: string
   children?: Resource[]
   value?: string | number | React.ReactNode
+  /** Picks the chip colour when `value` is a translated application status. */
+  applicationStatus?: string
   group?: ResourceGroup
   /** Set on checkout entries: the sales flow this entry sells through. */
   salesFlowId?: string
