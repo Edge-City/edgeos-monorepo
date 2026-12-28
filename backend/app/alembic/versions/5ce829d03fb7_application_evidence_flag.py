@@ -1,14 +1,14 @@
 """Opt in to application evidence per gathering.
 
 Revision ID: 5ce829d03fb7
-Revises: 7b1e5c8d42fa
+Revises: d5a8c3f1e7b4
 """
 
 import sqlalchemy as sa
 from alembic import op
 
 revision = "5ce829d03fb7"
-down_revision = "7b1e5c8d42fa"
+down_revision = "d5a8c3f1e7b4"
 branch_labels = None
 depends_on = None
 
