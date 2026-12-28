@@ -95,7 +95,7 @@ describe("login page terms step", () => {
     expect(screen.getByRole("button", { name: "Sign out" })).toBeTruthy()
     expect(screen.queryByRole("heading")).toBeNull()
     expect(screen.getByRole("form").textContent).toBe(
-      "I agree to the Acme Terms of Service.Privacy PolicyContinueSign out",
+      "I agree to the Acme Terms of Service. Privacy PolicyContinueSign out",
     )
     expect(mocks.replace).not.toHaveBeenCalled()
   })

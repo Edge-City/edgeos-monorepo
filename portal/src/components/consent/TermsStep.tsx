@@ -104,7 +104,9 @@ export default function TermsStep({
           autoFocus
           required
         />
-        <div className="flex min-w-0 flex-col items-start gap-1.5 text-sm leading-snug text-foreground">
+        {/* One run of text; the second link stays outside the label so that
+            clicking it cannot toggle the box. */}
+        <div className="min-w-0 text-sm leading-relaxed text-foreground">
           <label id={labelId} htmlFor={checkboxId} className="cursor-pointer">
             <Trans
               i18nKey="consent.terms_label"
@@ -113,14 +115,17 @@ export default function TermsStep({
             />
           </label>
           {privacyUrl && (
-            <a
-              href={privacyUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={LINK_CLASS}
-            >
-              {t("consent.privacy_link")}
-            </a>
+            <>
+              {" "}
+              <a
+                href={privacyUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={LINK_CLASS}
+              >
+                {t("consent.privacy_link")}
+              </a>
+            </>
           )}
         </div>
       </div>
