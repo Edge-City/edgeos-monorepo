@@ -766,6 +766,7 @@
     }
   },
   "sidebar": {
+    "opens_in_new_tab": "在新标签页中打开",
     "your_participation": "您的参与",
     "event": "活动",
     "overview": "概览",

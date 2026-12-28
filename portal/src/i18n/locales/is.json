@@ -764,6 +764,7 @@
     }
   },
   "sidebar": {
+    "opens_in_new_tab": "opnast í nýjum flipa",
     "your_participation": "Þátttaka þín",
     "event": "Viðburður",
     "overview": "Yfirlit",

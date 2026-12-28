@@ -903,6 +903,7 @@
     }
   },
   "sidebar": {
+    "opens_in_new_tab": "se abre en una pestaña nueva",
     "your_participation": "Tu Participación",
     "event": "Evento",
     "overview": "Resumen",

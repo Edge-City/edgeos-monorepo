@@ -1,4 +1,4 @@
-import { ArrowUpRight, ExternalLink } from "lucide-react"
+import { AppWindow, ArrowUpRight } from "lucide-react"
 import { usePathname, useRouter } from "next/navigation"
 import { useCallback } from "react"
 import { useTranslation } from "react-i18next"
@@ -23,6 +23,7 @@ import {
   SidebarMenuSub,
   useSidebar,
 } from "./SidebarComponents"
+import SidebarLinkRow from "./SidebarLinkRow"
 import ResourceMenuItem from "./StatusResource/ResourceMenuItem"
 
 const statusColor = (status: string) => {
@@ -35,6 +36,10 @@ const statusColor = (status: string) => {
 }
 
 const resourceGroups: ResourceGroup[] = ["commerce", "checkouts", "community"]
+
+const isRenderableLink = (link: { url: string }) =>
+  link.url.trim() !== "" &&
+  !/^(javascript|data|vbscript):/i.test(link.url.trim())
 
 const ResourceItem: React.FC<{
   resource: Resource
@@ -170,7 +175,23 @@ const ResourcesMenu = () => {
 
   const hiddenItems = sidebarConfig?.hidden_items ?? []
   const configuredLayout = sidebarConfig?.layout
-  const apps = sidebarApps(city?.sidebar_config)
+  const appRows = city
+    ? sidebarApps(city.sidebar_config).map((app) => (
+        <SidebarLinkRow
+          key={app.app_id}
+          href={`/portal/${encodeURIComponent(city.slug)}/apps/${app.app_id}/launch?sidebar=1`}
+          label={app.label}
+          icon={AppWindow}
+        />
+      ))
+    : []
+  // Apps join the last section that lists links; without one they get a group.
+  const appSection = configuredLayout
+    ?.filter(
+      (block) =>
+        block.type === "section" && block.links?.some(isRenderableLink),
+    )
+    .at(-1)
 
   const renderResourceSection = (group: ResourceGroup) => {
     const groupResources = resources.filter(
@@ -254,11 +275,7 @@ const ResourcesMenu = () => {
     const children = section.items.flatMap((key) =>
       renderResource(key, section.id),
     )
-    const links = (section.links ?? []).filter(
-      (link) =>
-        link.url.trim() !== "" &&
-        !/^(javascript|data|vbscript):/i.test(link.url.trim()),
-    )
+    const links = (section.links ?? []).filter(isRenderableLink)
     if (children.length === 0 && links.length === 0) return null
     const labelId = `portal-navigation-${section.id}`
     return (
@@ -303,6 +320,7 @@ const ResourcesMenu = () => {
                 </SidebarMenuItem>
               )
             })}
+            {section === appSection && appRows}
           </SidebarMenu>
         </SidebarGroupContent>
       </SidebarGroup>
@@ -337,41 +355,14 @@ const ResourcesMenu = () => {
     <SidebarContent>
       <nav aria-label={t("sidebar.navigation")}>
         {navigationBlocks}
-        {city && apps.length > 0 && (
+        {!appSection && appRows.length > 0 && (
           <SidebarGroup>
             <SidebarGroupContent>
-              <SidebarMenu>
-                {apps.map((app) => (
-                  <SidebarMenuItem key={app.app_id}>
-                    <SidebarMenuButton
-                      asChild
-                      className="py-5"
-                      tooltip={app.label}
-                    >
-                      <a
-                        data-edgeos-part="nav-item"
-                        aria-label={app.label}
-                        href={`/portal/${encodeURIComponent(city.slug)}/apps/${app.app_id}/launch?sidebar=1`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        onClick={() => setOpenMobile(false)}
-                      >
-                        <ExternalLink
-                          aria-hidden="true"
-                          className="mr-2 size-4"
-                        />
-                        <span className="group-data-[collapsible=icon]:hidden">
-                          {app.label}
-                        </span>
-                      </a>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                ))}
-              </SidebarMenu>
+              <SidebarMenu>{appRows}</SidebarMenu>
             </SidebarGroupContent>
           </SidebarGroup>
         )}
-        {(hasVisibleNavigation || apps.length > 0) && (
+        {(hasVisibleNavigation || appRows.length > 0) && (
           <Separator className="my-4" />
         )}
       </nav>

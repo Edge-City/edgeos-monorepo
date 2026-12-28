@@ -904,6 +904,7 @@
     }
   },
   "sidebar": {
+    "opens_in_new_tab": "opens in a new tab",
     "your_participation": "Your Participation",
     "event": "Event",
     "overview": "Overview",

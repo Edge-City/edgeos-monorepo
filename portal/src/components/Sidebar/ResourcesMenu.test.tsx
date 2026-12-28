@@ -144,6 +144,7 @@ vi.mock("react-i18next", () => ({
         "sidebar.events": "Events",
         "sidebar.attendee_directory": "Attendee Directory",
         "sidebar.referrals": "Referrals",
+        "sidebar.opens_in_new_tab": "opens in a new tab",
         "sidebar.commerce": "General",
         "sidebar.general": "General",
         "sidebar.checkouts": "Commerce",
@@ -276,8 +277,44 @@ describe("ResourcesMenu", () => {
     render(<ResourcesMenu />)
     expect(screen.getByRole("link", { name: "Home" })).toBeTruthy()
     expect(
-      screen.getByRole("link", { name: "Partner" }).getAttribute("href"),
+      screen
+        .getByRole("link", { name: "Partner (opens in a new tab)" })
+        .getAttribute("href"),
     ).toBe(`/portal/summit/apps/${app_id}/launch?sidebar=1`)
+  })
+
+  it("lists apps in the section that holds the links, not a group of their own", () => {
+    const app_id = "01234567-89ab-4def-8000-0123456789ab"
+    configuredSidebar = {
+      app_links: [
+        { app_id, label: "Housing", url: "https://housing.example/" },
+      ],
+      layout: [
+        {
+          id: "resources",
+          type: "section",
+          title: "Resources",
+          items: [],
+          links: [{ id: "a", label: "Terms", url: "https://example.com" }],
+        },
+        {
+          id: "community",
+          type: "section",
+          title: "Community",
+          items: ["events"],
+        },
+      ],
+    }
+
+    render(<ResourcesMenu />)
+
+    expect(
+      within(screen.getByRole("region", { name: "Resources" }))
+        .getAllByRole("link")
+        .map((link) => link.textContent),
+    ).toEqual(["Terms", "Housing (opens in a new tab)"])
+    expect(screen.getAllByRole("region")).toHaveLength(2)
+    expect(screen.getAllByRole("link", { name: /^Housing/ })).toHaveLength(1)
   })
 
   it("renders General, Commerce, and Community in order", () => {
