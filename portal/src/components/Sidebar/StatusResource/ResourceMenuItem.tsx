@@ -108,10 +108,7 @@ const ResourceMenuItem = ({
         <span
           className={cn(
             "ml-auto shrink-0 rounded-full px-2 py-1 text-xs group-data-[collapsible=icon]:hidden",
-            // Status tints are unreadable on the active entry's primary fill.
-            isActive
-              ? "bg-sidebar-primary-foreground text-sidebar-primary"
-              : color,
+            color,
           )}
         >
           {resource.value}
