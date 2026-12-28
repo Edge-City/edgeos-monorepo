@@ -335,7 +335,7 @@ export function DynamicApplicationForm({
 
   return (
     <>
-      <div className="flex justify-end py-4">
+      <div className="flex flex-col items-end gap-2 py-4">
         <ApplyWithAi
           gathering={popup.name}
           schema={schema}

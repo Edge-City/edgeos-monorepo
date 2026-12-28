@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 import type {
   ApplicationFormSchema,
   FormFieldSchema,
+  FormSectionKind,
 } from "@/types/form-schema"
 import {
   aiQuestions,
@@ -17,15 +18,18 @@ const field = (
   extra: Partial<FormFieldSchema> = {},
 ): FormFieldSchema => ({ type, label, required: false, ...extra })
 
+const section = (id: string, label: string, kind = "standard") => ({
+  id,
+  label,
+  description: null,
+  order: 1,
+  kind: kind as FormSectionKind,
+})
+
 const schema: ApplicationFormSchema = {
   sections: [
-    {
-      id: "money",
-      label: "Scholarship",
-      description: null,
-      order: 1,
-      kind: "scholarship",
-    },
+    section("money", "Scholarship", "scholarship"),
+    section("legal", "Terms and consent"),
   ],
   base_fields: {
     first_name: field("text", "First name", { required: true }),
@@ -42,19 +46,21 @@ const schema: ApplicationFormSchema = {
     photo: field("image_upload", "Photo"),
     sig: field("signature", "Sign here"),
     rules: field("boolean", "I have read the house rules", { required: true }),
-    newsletter: field("boolean", "Subscribe me to updates"),
-    conduct: field("radio", "Do you agree to the code of conduct?", {
+    waiver: field("radio", "Choose one", {
       options: ["Yes", "No"],
+      section_id: "legal",
     }),
+    typed: field("text", "Type your signature"),
     group: field("textarea", "What would you bring to the group?"),
   },
 }
 const questions = aiQuestions(schema)
+const parse = (text: string) => parseAnswers(text, questions, schema)
 const reply = (answers: object) =>
   `\`\`\`json\n${JSON.stringify({ answers })}\n\`\`\``
 
 describe("aiQuestions", () => {
-  it("leaves uploads, signatures, consent and scholarship to the person", () => {
+  it("leaves checkboxes, uploads, signatures, consent and scholarship to the person", () => {
     expect(questions.map((q) => q.key)).toEqual([
       "first_name",
       "telegram",
@@ -63,7 +69,6 @@ describe("aiQuestions", () => {
       "diet",
       "days",
       "arrival",
-      "kids",
       "group",
     ])
   })
@@ -71,37 +76,34 @@ describe("aiQuestions", () => {
 
 describe("parseAnswers", () => {
   it("reads answers out of a reply with chat around them", () => {
-    const parsed = parseAnswers(
+    const parsed = parse(
       `Sure! Here {is} a first pass:\n${reply({ first_name: "Old" })}\nFixed:\n${reply(
         {
           first_name: "Ada",
           telegram: "@ada",
           diet: ["vegan"],
           days: 5,
-          kids: false,
           building: "A tool.\n\nFor <b>people</b>.",
           group: "",
         },
       )}\nGood luck {and} enjoy.`,
-      questions,
     )
     expect(parsed).toEqual({
-      ok: true,
+      skipped: [],
       values: {
         first_name: "Ada",
         telegram: "ada",
         custom_diet: ["Vegan"],
         custom_days: "5",
-        custom_kids: false,
         custom_building: "A tool.\n\nFor <b>people</b>.",
       },
     })
   })
 
   it("reads an unfenced reply", () => {
-    expect(
-      parseAnswers('Done: {"answers":{"first_name":"Ada"}} Bye', questions),
-    ).toEqual({ ok: true, values: { first_name: "Ada" } })
+    expect(parse('Done: {"answers":{"first_name":"Ada"}} Bye')?.values).toEqual(
+      { first_name: "Ada" },
+    )
   })
 
   it.each([
@@ -110,34 +112,33 @@ describe("parseAnswers", () => {
     '{"first_name": "Ada"}',
     reply({}),
   ])("finds nothing in %s", (text) => {
-    expect(parseAnswers(text, questions)).toBeNull()
+    expect(parse(text)).toBeNull()
   })
 
   it("fills nothing when the prompt itself is pasted back", () => {
-    expect(
-      parseAnswers(buildPrompt("Help me", questions), questions),
-    ).toBeNull()
+    expect(parse(buildPrompt("Help me", questions))).toBeNull()
   })
 
-  it("rejects the whole reply for any bad answer", () => {
+  it("keeps the good answers and names the rest", () => {
     expect(
-      parseAnswers(
+      parse(
         reply({
           first_name: "Ada",
-          diet: ["Keto"],
+          diet: ["Vegan", "Keto"],
           arrival: "2026-02-30",
           rules: true,
-          __proto__x: "y",
+          kids: false,
+          made_up: "y",
         }),
-        questions,
       ),
     ).toEqual({
-      ok: false,
-      problems: [
-        { name: "Diet", reason: "choice" },
-        { name: "Arrival", reason: "invalid" },
-        { name: "rules", reason: "unknown" },
-        { name: "__proto__x", reason: "unknown" },
+      values: { first_name: "Ada" },
+      skipped: [
+        { name: "Diet", target: "custom_diet" },
+        { name: "Arrival", target: "custom_arrival" },
+        { name: "I have read the house rules", target: "custom_rules" },
+        { name: "Bringing kids?", target: "custom_kids" },
+        { name: "made_up" },
       ],
     })
   })
@@ -149,7 +150,6 @@ describe("merging", () => {
       first_name: "Ada",
       custom_building: "My own words",
       custom_diet: [],
-      custom_kids: false,
       telegram: "",
       gender: "Specify",
       gender_specify: "Agender",
@@ -159,12 +159,11 @@ describe("merging", () => {
         first_name: "Ada",
         custom_building: "Other words",
         custom_diet: ["Vegan"],
-        custom_kids: true,
         telegram: "ada",
         gender: "Female",
       }),
     ).toEqual({
-      fill: ["custom_diet", "custom_kids", "telegram"],
+      fill: ["custom_diet", "telegram"],
       conflicts: [
         {
           target: "custom_building",

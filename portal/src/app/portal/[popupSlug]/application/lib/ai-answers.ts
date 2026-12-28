@@ -20,14 +20,17 @@ export interface AiQuestion {
   ownWords?: boolean
 }
 
-export interface AnswerProblem {
+/** An answer that could not be used, for the person to fill in. */
+export interface SkippedAnswer {
   name: string
-  reason: "unknown" | "choice" | "invalid"
+  /** Absent when the reply names no field of this form. */
+  target?: string
 }
 
-export type ParsedAnswers =
-  | { ok: true; values: Record<string, unknown> }
-  | { ok: false; problems: AnswerProblem[] }
+export interface ParsedAnswers {
+  values: Record<string, unknown>
+  skipped: SkippedAnswer[]
+}
 
 const MAX_LENGTH = 8000
 
@@ -39,17 +42,15 @@ const SINGLE_CHOICE_TYPES = new Set([
   "country_select",
 ])
 const MULTI_CHOICE_TYPES = new Set(["multiselect", "multiselect_detailed"])
-const PLAIN_TYPES = new Set(["number", "boolean", "date"])
+const PLAIN_TYPES = new Set(["number", "date"])
 
-// Consent, signature and payment stay with the person. Wording is matched in
-// the portal's four languages because the schema arrives translated.
-const NEVER_KEY =
-  /consent|terms|waiver|signature|agree|payment|password|^info_not_shared$|^email$/i
-const NEVER_WORDING =
-  /signature|waiver|\bi (agree|accept|consent)\b|terms (and|&) conditions|code of conduct|credit card|card number|\biban\b|\bcvv\b|\bfirma\b|términos y condiciones|\bacepto\b|签名|签署|条款|undirskrift|ég samþykki/i
-// Broader, for checkboxes and choices, where "I agree" takes many shapes.
-const CONSENT_WORDING =
-  /consent|\bagree|\baccept|\bterms\b|acknowledg|certif|attest|permission|opt.?in|privacy|liabilit|release|polic(y|ies)|\bconfirm|subscri|newsletter|acept|consient|consentimiento|de acuerdo|términos|condiciones|privacidad|autoriz|同意|条款|隐私|订阅|samþykk|skilmál|persónuvern/i
+const NEVER_KEY = /^(info_not_shared|email)$/i
+// Sections have no kind for these, so their names are all there is.
+const AGREEMENT_SECTION =
+  /terms|consent|signature|waiver|agreement|términos|condiciones|consentimiento|firma|条款|同意|签名|skilmál|samþykk|undirskrift/i
+// Typed signatures and payment details, asked for in a text box.
+const NEVER_TYPED =
+  /signature|waiver|consent|terms|\bi (agree|accept)\b|payment|password|credit card|card number|\biban\b|\bcvv\b|\bfirma\b|\bacepto\b|签名|签署|undirskrift/i
 
 function choicesFor(field: FormFieldSchema): string[] | undefined {
   if (field.options?.length) return field.options
@@ -64,7 +65,8 @@ export function aiQuestions(schema: ApplicationFormSchema): AiQuestion[] {
   const add = (key: string, target: string, field: FormFieldSchema) => {
     const isChoice =
       SINGLE_CHOICE_TYPES.has(field.type) || MULTI_CHOICE_TYPES.has(field.type)
-    // Uploads, signatures and rich text (the terms checkbox) are not here.
+    // Checkboxes, uploads, signatures and rich text (the terms checkbox) stay
+    // with the person.
     if (
       !isChoice &&
       !TEXT_TYPES.has(field.type) &&
@@ -75,14 +77,9 @@ export function aiQuestions(schema: ApplicationFormSchema): AiQuestion[] {
       ? sections.get(field.section_id)
       : undefined
     if (section && section.kind !== "standard") return
-    const wording = `${field.label} ${field.help_text ?? ""}`
-    if (NEVER_KEY.test(target) || NEVER_WORDING.test(wording)) return
-    if (field.type === "boolean" || isChoice) {
-      // A checkbox the form insists on is an agreement, whatever it says.
-      if (field.type === "boolean" && field.required) return
-      if (CONSENT_WORDING.test(`${key} ${wording} ${section?.label ?? ""}`))
-        return
-    }
+    if (NEVER_KEY.test(target) || AGREEMENT_SECTION.test(section?.label ?? ""))
+      return
+    if (!isChoice && NEVER_TYPED.test(`${key} ${field.label}`)) return
     let choices = isChoice ? choicesFor(field) : undefined
     if (isChoice && !choices) return
     const ownWords = target === "gender" && choices?.includes("Specify")
@@ -153,7 +150,7 @@ export function buildPrompt(intro: string, questions: AiQuestion[]) {
 {"answers": {"<key>": <value>, ...}}
 \`\`\`
 
-Use each "key" exactly. Values are strings, except: boolean = true or false; multiselect and multiselect_detailed = an array of choices; number = a number. Copy choices exactly. Dates are YYYY-MM-DD. country_select = the country's English name. phone = international format starting with +. url = a full https:// address. Leave out questions you have no answer for.
+Use each "key" exactly. Values are strings, except: multiselect and multiselect_detailed = an array of choices; number = a number. Copy choices exactly. Dates are YYYY-MM-DD. country_select = the country's English name. phone = international format starting with +. url = a full https:// address. Leave out questions you have no answer for.
 
 ${questions.map((q) => JSON.stringify(describe(q))).join("\n")}`
 }
@@ -215,58 +212,48 @@ function isDate(value: string) {
 function readAnswer(
   question: AiQuestion,
   raw: unknown,
-): { value: unknown } | { reason: "choice" | "invalid" } {
+): { value: unknown } | null {
   const { field, choices, target, ownWords } = question
-  const invalid = { reason: "invalid" } as const
 
   if (MULTI_CHOICE_TYPES.has(field.type)) {
     const items = Array.isArray(raw) ? raw : [raw]
     const picked = items.map((item) => matchChoice(choices ?? [], item))
-    if (picked.some((item) => item === null)) return { reason: "choice" }
+    if (picked.some((item) => item === null)) return null
     const value = [...new Set(picked as string[])]
     const { min, max } = selectionLimits(field)
-    if ((min && value.length < min) || (max && value.length > max))
-      return invalid
+    if ((min && value.length < min) || (max && value.length > max)) return null
     return { value }
   }
 
-  if (field.type === "boolean") {
-    if (raw === true || raw === "true") return { value: true }
-    if (raw === false || raw === "false") return { value: false }
-    return invalid
-  }
-
-  if (typeof raw !== "string" && typeof raw !== "number") return invalid
+  if (typeof raw !== "string" && typeof raw !== "number") return null
   let text = String(raw).replace(/\r\n?/g, "\n").trim()
-  if (UNSAFE_CHARS.test(text) || text.length > maxLength(field)) return invalid
+  if (UNSAFE_CHARS.test(text) || text.length > maxLength(field)) return null
   if (field.type !== "textarea") text = text.replace(/\s*\n\s*/g, " ")
 
   if (SINGLE_CHOICE_TYPES.has(field.type)) {
     const choice = matchChoice(choices ?? [], text)
     if (choice !== null) return { value: choice }
-    return ownWords && text !== "Specify"
-      ? { value: text }
-      : { reason: "choice" }
+    return ownWords && text !== "Specify" ? { value: text } : null
   }
 
   switch (field.type) {
     case "number":
-      return /^-?(\d+(\.\d*)?|\.\d+)$/.test(text) ? { value: text } : invalid
+      return /^-?(\d+(\.\d*)?|\.\d+)$/.test(text) ? { value: text } : null
     case "date":
       return isDate(text) &&
         !(field.min_date && text < field.min_date) &&
         !(field.max_date && text > field.max_date)
         ? { value: text }
-        : invalid
+        : null
     case "email":
-      return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text) ? { value: text } : invalid
+      return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text) ? { value: text } : null
     case "url":
       return /^https?:\/\/\S+$/i.test(text) && URL.canParse(text)
         ? { value: text }
-        : invalid
+        : null
     case "phone": {
       const phone = text.replace(/[\s().-]/g, "")
-      return /^\+\d{6,15}$/.test(phone) ? { value: phone } : invalid
+      return /^\+\d{6,15}$/.test(phone) ? { value: phone } : null
     }
     default:
       // The Telegram input already shows the @.
@@ -274,7 +261,7 @@ function readAnswer(
   }
 }
 
-function isBlank(value: unknown) {
+export function isBlank(value: unknown) {
   return (
     value === null ||
     value === undefined ||
@@ -283,35 +270,52 @@ function isBlank(value: unknown) {
   )
 }
 
-/** All or nothing: one bad answer and the form is left as it was. Returns null
- * when the text holds no answers at all. */
+/** The field a reply meant by a key it was not asked for, if there is one. */
+function unasked(key: string, schema: ApplicationFormSchema): SkippedAnswer {
+  if (Object.hasOwn(schema.base_fields, key)) {
+    return { name: schema.base_fields[key].label, target: key }
+  }
+  const custom = key.replace(/^custom_/, "")
+  if (Object.hasOwn(schema.custom_fields, custom)) {
+    return {
+      name: schema.custom_fields[custom].label,
+      target: `custom_${custom}`,
+    }
+  }
+  return { name: key }
+}
+
+/** Every answer that fits its question, and the names of those that do not.
+ * Returns null when the text holds no answers at all. */
 export function parseAnswers(
   text: string,
   questions: AiQuestion[],
+  schema: ApplicationFormSchema,
 ): ParsedAnswers | null {
   const answers = findAnswers(text)
   if (!answers) return null
   const byKey = new Map(questions.map((q) => [q.key, q]))
   const values: Record<string, unknown> = {}
-  const problems: AnswerProblem[] = []
+  const skipped: SkippedAnswer[] = []
 
   for (const [key, raw] of Object.entries(answers)) {
+    if (isBlank(raw)) continue
     const question = byKey.get(key)
     if (!question) {
-      problems.push({ name: key.slice(0, 60), reason: "unknown" })
+      skipped.push(unasked(key, schema))
       continue
     }
-    if (isBlank(raw)) continue
     const read = readAnswer(question, raw)
-    if ("reason" in read) {
-      problems.push({ name: question.field.label, reason: read.reason })
+    if (!read) {
+      skipped.push({ name: question.field.label, target: question.target })
     } else if (!isBlank(read.value)) {
       values[question.target] = read.value
     }
   }
 
-  if (problems.length) return { ok: false, problems }
-  return Object.keys(values).length ? { ok: true, values } : null
+  return Object.keys(values).length || skipped.length
+    ? { values, skipped }
+    : null
 }
 
 /** What the person currently sees as their answer. */
@@ -338,9 +342,8 @@ export function planMerge(
   const conflicts: MergeConflict[] = []
   for (const [target, value] of Object.entries(incoming)) {
     const existing = currentAnswer(current, target)
-    // An unticked box is indistinguishable from one never touched.
-    if (isBlank(existing) || existing === false) {
-      if (existing !== value) fill.push(target)
+    if (isBlank(existing)) {
+      fill.push(target)
     } else if (JSON.stringify(existing) !== JSON.stringify(value)) {
       conflicts.push({ target, current: existing, incoming: value })
     }

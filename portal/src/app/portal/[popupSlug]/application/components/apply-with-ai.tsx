@@ -21,9 +21,11 @@ import {
   aiQuestions,
   buildPrompt,
   formChanges,
+  isBlank,
   type MergeConflict,
   parseAnswers,
   planMerge,
+  type SkippedAnswer,
 } from "../lib/ai-answers"
 
 interface ApplyWithAiProps {
@@ -37,6 +39,7 @@ interface Review {
   incoming: Record<string, unknown>
   fill: string[]
   conflicts: MergeConflict[]
+  skipped: SkippedAnswer[]
 }
 
 export function ApplyWithAi({
@@ -59,6 +62,8 @@ export function ApplyWithAi({
   const [error, setError] = useState("")
   const [review, setReview] = useState<Review | null>(null)
   const [replace, setReplace] = useState<Set<string>>(new Set())
+  // Outlives the dialog: it is read while filling in the rest by hand.
+  const [skipped, setSkipped] = useState<SkippedAnswer[]>([])
 
   if (questions.length === 0) return null
 
@@ -86,7 +91,10 @@ export function ApplyWithAi({
     }
   }
 
-  const apply = (incoming: Record<string, unknown>, targets: string[]) => {
+  const apply = (
+    { incoming, skipped }: Pick<Review, "incoming" | "skipped">,
+    targets: string[],
+  ) => {
     for (const target of targets) {
       const question = byTarget.get(target) as AiQuestion
       for (const [name, value] of formChanges(question, incoming[target])) {
@@ -96,42 +104,50 @@ export function ApplyWithAi({
     if (targets.length) {
       toast.success(t("apply_ai.filled", { count: targets.length }))
     }
+    setSkipped(skipped)
     handleOpenChange(false)
   }
 
   const fillForm = () => {
-    const parsed = parseAnswers(pasted, questions)
+    const parsed = parseAnswers(pasted, questions, schema)
     if (!parsed) {
       setError(t("apply_ai.error_format"))
       return
     }
-    if (!parsed.ok) {
-      const problems = parsed.problems
-        .slice(0, 5)
-        .map(({ name, reason }) => t(`apply_ai.problem_${reason}`, { name }))
-        .join("; ")
-      setError(t("apply_ai.error_answers", { problems }))
-      return
+    const next = {
+      incoming: parsed.values,
+      skipped: parsed.skipped,
+      ...planMerge(values, parsed.values),
     }
-    const plan = planMerge(values, parsed.values)
-    if (plan.conflicts.length) {
+    if (next.conflicts.length) {
       setError("")
-      setReview({ incoming: parsed.values, ...plan })
+      setReview(next)
       return
     }
-    if (plan.fill.length === 0) toast(t("apply_ai.nothing_new"))
-    apply(parsed.values, plan.fill)
+    if (!next.fill.length && !next.skipped.length) {
+      toast(t("apply_ai.nothing_new"))
+    }
+    apply(next, next.fill)
   }
 
-  const show = (value: unknown) => {
-    if (Array.isArray(value)) return value.join(", ")
-    if (typeof value === "boolean")
-      return value ? t("common.yes") : t("common.no")
-    return String(value)
-  }
+  const show = (value: unknown) =>
+    Array.isArray(value) ? value.join(", ") : String(value)
+
+  // A name drops off once the person has answered it themselves.
+  const unanswered = skipped.filter(
+    ({ target }) =>
+      !target || isBlank(values[target]) || values[target] === false,
+  )
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
+      {unanswered.length > 0 && (
+        <output className="order-last block max-w-prose text-right text-sm text-heading-secondary break-words">
+          {t("apply_ai.skipped", {
+            names: unanswered.map((s) => s.name).join(", "),
+          })}
+        </output>
+      )}
       <DialogTrigger asChild>
         <Button type="button" variant="outline">
           <Sparkles />
@@ -180,9 +196,7 @@ export function ApplyWithAi({
             </ul>
             <Button
               type="button"
-              onClick={() =>
-                apply(review.incoming, [...review.fill, ...replace])
-              }
+              onClick={() => apply(review, [...review.fill, ...replace])}
             >
               {t("apply_ai.fill")}
             </Button>
