@@ -72,6 +72,9 @@
     "withdrawn": "Retomar aplicación",
     "buy_tickets": "Comprar tickets"
   },
+  "consent": {
+    "sign_out": "Cerrar sesión"
+  },
   "portal": {
     "complete_profile_title": "Completá tu perfil",
     "complete_profile_reminder": "Agregá tu nombre y apellido para completar los datos básicos.",

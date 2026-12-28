@@ -9576,6 +9576,32 @@ export const BlockRangeResultSchema = {
     title: 'BlockRangeResult'
 } as const;
 
+export const Body_humans_upload_newsletter_opt_outsSchema = {
+    properties: {
+        file: {
+            type: 'string',
+            format: 'binary',
+            title: 'File'
+        }
+    },
+    type: 'object',
+    required: ['file'],
+    title: 'Body_humans-upload_newsletter_opt_outs'
+} as const;
+
+export const Body_humans_upload_newsletter_subscribersSchema = {
+    properties: {
+        file: {
+            type: 'string',
+            format: 'binary',
+            title: 'File'
+        }
+    },
+    type: 'object',
+    required: ['file'],
+    title: 'Body_humans-upload_newsletter_subscribers'
+} as const;
+
 export const BookingGuestSchema = {
     properties: {
         name: {
@@ -11997,6 +12023,87 @@ export const CompanionParticipationSchema = {
     required: ['attendee', 'application_status'],
     title: 'CompanionParticipation',
     description: "Response when human is a companion on someone else's application."
+} as const;
+
+export const ConsentPublicSchema = {
+    properties: {
+        terms_version: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Terms Version'
+        },
+        terms_url: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Terms Url'
+        },
+        privacy_url: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Privacy Url'
+        },
+        terms_accepted_version: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Terms Accepted Version'
+        },
+        terms_accepted_at: {
+            anyOf: [
+                {
+                    type: 'string',
+                    format: 'date-time'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Terms Accepted At'
+        },
+        needs_terms: {
+            type: 'boolean',
+            title: 'Needs Terms'
+        }
+    },
+    type: 'object',
+    required: ['terms_version', 'terms_url', 'privacy_url', 'terms_accepted_version', 'terms_accepted_at', 'needs_terms'],
+    title: 'ConsentPublic'
+} as const;
+
+export const ConsentUpdateSchema = {
+    properties: {
+        terms_version: {
+            type: 'string',
+            maxLength: 64,
+            title: 'Terms Version'
+        }
+    },
+    type: 'object',
+    required: ['terms_version'],
+    title: 'ConsentUpdate'
 } as const;
 
 export const CopyFormToFlowRequestSchema = {
@@ -19429,6 +19536,111 @@ export const HumanEnrichmentFactPublicSchema = {
     title: 'HumanEnrichmentFactPublic'
 } as const;
 
+export const HumanMeSchema = {
+    properties: {
+        id: {
+            type: 'string',
+            format: 'uuid',
+            title: 'Id'
+        },
+        tenant_id: {
+            type: 'string',
+            format: 'uuid',
+            title: 'Tenant Id'
+        },
+        email: {
+            type: 'string',
+            title: 'Email'
+        },
+        first_name: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'First Name'
+        },
+        last_name: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Last Name'
+        },
+        telegram: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Telegram'
+        },
+        gender: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Gender'
+        },
+        age: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Age'
+        },
+        residence: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Residence'
+        },
+        picture_url: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Picture Url'
+        },
+        consent: {
+            '$ref': '#/components/schemas/ConsentPublic'
+        },
+        newsletter: {
+            '$ref': '#/components/schemas/NewsletterPublic'
+        }
+    },
+    type: 'object',
+    required: ['id', 'tenant_id', 'email', 'consent', 'newsletter'],
+    title: 'HumanMe'
+} as const;
+
 export const HumanPortalPublicSchema = {
     properties: {
         id: {
@@ -22183,6 +22395,142 @@ export const MyGroupWithMembersSchema = {
     required: ['tenant_id', 'popup_id', 'sales_flow_id', 'name', 'slug', 'id'],
     title: 'MyGroupWithMembers',
     description: 'Group with members and viewer role (portal detail).'
+} as const;
+
+export const NewsletterPublicSchema = {
+    properties: {
+        ask: {
+            type: 'boolean',
+            title: 'Ask'
+        },
+        email: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Email'
+        }
+    },
+    type: 'object',
+    required: ['ask', 'email'],
+    title: 'NewsletterPublic'
+} as const;
+
+export const NewsletterStatusSchema = {
+    properties: {
+        subscribers: {
+            type: 'integer',
+            title: 'Subscribers'
+        },
+        opted_out: {
+            type: 'integer',
+            title: 'Opted Out'
+        },
+        list_updated_at: {
+            anyOf: [
+                {
+                    type: 'string',
+                    format: 'date-time'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'List Updated At'
+        },
+        opt_outs_updated_at: {
+            anyOf: [
+                {
+                    type: 'string',
+                    format: 'date-time'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Opt Outs Updated At'
+        },
+        queued: {
+            type: 'integer',
+            title: 'Queued'
+        },
+        ready: {
+            type: 'boolean',
+            title: 'Ready'
+        }
+    },
+    type: 'object',
+    required: ['subscribers', 'opted_out', 'list_updated_at', 'opt_outs_updated_at', 'queued', 'ready'],
+    title: 'NewsletterStatus'
+} as const;
+
+export const NewsletterUpdateSchema = {
+    properties: {
+        action: {
+            type: 'string',
+            enum: ['seen', 'yes', 'no'],
+            title: 'Action'
+        }
+    },
+    type: 'object',
+    required: ['action'],
+    title: 'NewsletterUpdate'
+} as const;
+
+export const NewsletterUploadResultSchema = {
+    properties: {
+        subscribers: {
+            type: 'integer',
+            title: 'Subscribers'
+        },
+        opted_out: {
+            type: 'integer',
+            title: 'Opted Out'
+        },
+        list_updated_at: {
+            anyOf: [
+                {
+                    type: 'string',
+                    format: 'date-time'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'List Updated At'
+        },
+        opt_outs_updated_at: {
+            anyOf: [
+                {
+                    type: 'string',
+                    format: 'date-time'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Opt Outs Updated At'
+        },
+        queued: {
+            type: 'integer',
+            title: 'Queued'
+        },
+        ready: {
+            type: 'boolean',
+            title: 'Ready'
+        },
+        skipped: {
+            type: 'integer',
+            title: 'Skipped'
+        }
+    },
+    type: 'object',
+    required: ['subscribers', 'opted_out', 'list_updated_at', 'opt_outs_updated_at', 'queued', 'ready', 'skipped'],
+    title: 'NewsletterUploadResult'
 } as const;
 
 export const NoParticipationSchema = {
@@ -34646,6 +34994,54 @@ export const TenantAnonymousPublicSchema = {
             ],
             title: 'Help Email'
         },
+        consent_terms_version: {
+            anyOf: [
+                {
+                    type: 'string',
+                    maxLength: 64
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Consent Terms Version'
+        },
+        consent_terms_url: {
+            anyOf: [
+                {
+                    type: 'string',
+                    maxLength: 2048
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Consent Terms Url'
+        },
+        consent_privacy_url: {
+            anyOf: [
+                {
+                    type: 'string',
+                    maxLength: 2048
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Consent Privacy Url'
+        },
+        newsletter_url: {
+            anyOf: [
+                {
+                    type: 'string',
+                    maxLength: 2048
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Newsletter Url'
+        },
         id: {
             type: 'string',
             format: 'uuid',
@@ -35062,6 +35458,54 @@ export const TenantPublicSchema = {
             ],
             title: 'Help Email'
         },
+        consent_terms_version: {
+            anyOf: [
+                {
+                    type: 'string',
+                    maxLength: 64
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Consent Terms Version'
+        },
+        consent_terms_url: {
+            anyOf: [
+                {
+                    type: 'string',
+                    maxLength: 2048
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Consent Terms Url'
+        },
+        consent_privacy_url: {
+            anyOf: [
+                {
+                    type: 'string',
+                    maxLength: 2048
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Consent Privacy Url'
+        },
+        newsletter_url: {
+            anyOf: [
+                {
+                    type: 'string',
+                    maxLength: 2048
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Newsletter Url'
+        },
         id: {
             type: 'string',
             format: 'uuid',
@@ -35221,6 +35665,55 @@ export const TenantSmtpTestResponseSchema = {
 
 export const TenantUpdateSchema = {
     properties: {
+        consent_terms_version: {
+            anyOf: [
+                {
+                    type: 'string',
+                    maxLength: 64,
+                    minLength: 1
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Consent Terms Version'
+        },
+        consent_terms_url: {
+            anyOf: [
+                {
+                    type: 'string',
+                    maxLength: 2048
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Consent Terms Url'
+        },
+        consent_privacy_url: {
+            anyOf: [
+                {
+                    type: 'string',
+                    maxLength: 2048
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Consent Privacy Url'
+        },
+        newsletter_url: {
+            anyOf: [
+                {
+                    type: 'string',
+                    maxLength: 2048
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Newsletter Url'
+        },
         theme_config: {
             anyOf: [
                 {

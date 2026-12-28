@@ -8,8 +8,10 @@ import { useRouter, useSearchParams } from "next/navigation"
 import { Suspense, useEffect } from "react"
 import AuthForm from "@/app/auth/AuthForm"
 import Quote from "@/app/auth/Quote"
+import { pendingTerms } from "@/components/consent/pendingTerms"
 import { ThemeBackgroundLayer } from "@/components/ThemeBackgroundLayer"
 import { Loader } from "@/components/ui/Loader"
+import useAuth from "@/hooks/useAuth"
 import { useIsAuthenticated } from "@/hooks/useIsAuthenticated"
 import { getSafeReturnTo } from "@/lib/safe-return-to"
 import { useTenant } from "@/providers/tenantProvider"
@@ -24,13 +26,18 @@ function AuthContent() {
   const loginLayout = theme.layout?.login_layout ?? "split"
   const loginBackground = theme.backgrounds?.login
 
+  const { user, isUserLoading } = useAuth()
+  const terms = loggedIn ? pendingTerms(user) : null
+  // A profile that fails to load moves on too: the portal decides from there.
+  const done = loggedIn && !isUserLoading && !terms
+
   useEffect(() => {
-    if (loggedIn) {
+    if (done) {
       router.replace(getSafeReturnTo(searchParams.get("redirect")) ?? "/portal")
     }
-  }, [loggedIn, router, searchParams])
+  }, [done, router, searchParams])
 
-  if (loggedIn) {
+  if (loggedIn && !terms) {
     return (
       <div className="w-full h-full">
         <Loader fullScreen />
@@ -65,7 +72,7 @@ function AuthContent() {
           data-edgeos-part="login-card"
           className="portal-theme-card relative w-full max-w-md rounded-[calc(var(--radius)+0.5rem)] border bg-card text-card-foreground shadow-xl"
         >
-          <AuthForm layout="centered" />
+          <AuthForm layout="centered" terms={terms} />
         </div>
       </div>
     )
@@ -79,7 +86,7 @@ function AuthContent() {
         className="relative flex min-h-screen items-center justify-center overflow-hidden bg-background px-4"
       >
         <ThemeBackgroundLayer background={loginBackground} />
-        <AuthForm layout="minimal" />
+        <AuthForm layout="minimal" terms={terms} />
       </div>
     )
   }
@@ -91,7 +98,7 @@ function AuthContent() {
       className="flex min-h-screen"
     >
       <Quote background={loginBackground} />
-      <AuthForm />
+      <AuthForm terms={terms} />
     </div>
   )
 }

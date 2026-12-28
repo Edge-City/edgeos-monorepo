@@ -56,6 +56,9 @@
     "withdrawn": "Halda áfram með umsókn",
     "buy_tickets": "Kaupa miða"
   },
+  "consent": {
+    "sign_out": "Skrá út"
+  },
   "portal": {
     "complete_profile_title": "Ljúktu við prófílinn þinn",
     "complete_profile_reminder": "Skráðu fornafn og eftirnafn til að fylla út grunnupplýsingar.",

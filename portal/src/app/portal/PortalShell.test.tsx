@@ -17,6 +17,14 @@ vi.mock("@/components/profile/ProfileCompletionReminder", () => ({
   default: () => <div data-testid="profile-completion-reminder" />,
 }))
 
+vi.mock("@/components/consent/ConsentGate", () => ({
+  default: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+}))
+
+vi.mock("@/components/newsletter/NewsletterPrompt", () => ({
+  default: () => null,
+}))
+
 vi.mock("@/components/Providers", () => ({
   default: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }))

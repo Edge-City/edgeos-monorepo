@@ -1,7 +1,8 @@
-import { Github, Star, User } from "lucide-react"
+import { Github, Newspaper, Star, User } from "lucide-react"
 import { useRouter } from "next/navigation"
 import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
+import { useTenant } from "@/providers/tenantProvider"
 import {
   SidebarFooter,
   SidebarMenu,
@@ -63,6 +64,7 @@ const FooterMenu = () => {
   const { t } = useTranslation()
   const router = useRouter()
   const { setOpenMobile } = useSidebar()
+  const { tenant } = useTenant()
   const [stars, setStars] = useState<number | null>(null)
 
   useEffect(() => {
@@ -92,6 +94,22 @@ const FooterMenu = () => {
                 <Star className="size-3.5 fill-amber-400 text-amber-400" />
                 <span className="font-medium">{stars}</span>
               </div>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        )}
+        {tenant?.newsletter_url && (
+          <SidebarMenuItem>
+            <SidebarMenuButton asChild>
+              <a
+                href={tenant.newsletter_url}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <Newspaper className="size-4" />
+                <span className="ml-3 truncate text-xs font-semibold group-data-[collapsible=icon]:hidden">
+                  {t("newsletter.link", { tenant: tenant.name })}
+                </span>
+              </a>
             </SidebarMenuButton>
           </SidebarMenuItem>
         )}
