@@ -98,7 +98,7 @@ let configuredSidebar: {
           id: string
           label: string
           url: string
-          icon?: "house" | "calendar" | "map-pin" | "link" | null
+          icon?: "globe" | "calendar" | "map-pin" | "link" | null
         }[]
       }
     | { id: string; type: "item"; resource: string }
@@ -599,6 +599,13 @@ describe("ResourcesMenu", () => {
               url: "https://example.com/cal",
               icon: "calendar",
             },
+            {
+              id: "m",
+              label: "Retired",
+              url: "https://example.com/old",
+              // No longer offered: the home row owns the house.
+              icon: "house" as "link",
+            },
           ],
         },
       ],
@@ -611,6 +618,7 @@ describe("ResourcesMenu", () => {
       "Map (opens in a new tab)",
       "Plain (opens in a new tab)",
       "Cal (opens in a new tab)",
+      "Retired (opens in a new tab)",
     ])
     for (const link of links) {
       expect(link.getAttribute("target")).toBe("_blank")
@@ -643,7 +651,10 @@ describe("ResourcesMenu", () => {
     expect(links[0].querySelector("svg")?.getAttribute("class")).toContain(
       "lucide-map-pin",
     )
-    expect(container.querySelectorAll("svg")).toHaveLength(6)
+    expect(links[3].querySelector("svg")?.getAttribute("class")).toContain(
+      "lucide-link",
+    )
+    expect(container.querySelectorAll("svg")).toHaveLength(8)
   })
 
   it("closes the mobile sheet on external link click without intercepting navigation", () => {

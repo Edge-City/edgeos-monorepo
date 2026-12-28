@@ -5931,7 +5931,7 @@ export type PopupSidebarLink = {
     id: string;
     label: string;
     url: string;
-    icon?: ('house' | 'calendar' | 'map-pin' | 'link' | null);
+    icon?: ('globe' | 'calendar' | 'map-pin' | 'link' | null);
 };
 
 export type PopupSidebarSection = {

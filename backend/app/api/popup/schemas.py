@@ -229,7 +229,7 @@ class PopupSidebarLink(BaseModel):
         str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)
     ]
     url: str = Field(max_length=2048)
-    icon: Literal["house", "calendar", "map-pin", "link"] | None = None
+    icon: Literal["globe", "calendar", "map-pin", "link"] | None = None
 
     @field_validator("url")
     @classmethod

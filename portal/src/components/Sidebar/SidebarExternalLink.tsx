@@ -1,8 +1,8 @@
-import { Calendar, House, Link, MapPin } from "lucide-react"
+import { Calendar, Globe, Link, MapPin } from "lucide-react"
 import type { ComponentType } from "react"
 import SidebarLinkRow from "./SidebarLinkRow"
 
-export type SidebarLinkIcon = "house" | "calendar" | "map-pin" | "link"
+export type SidebarLinkIcon = "globe" | "calendar" | "map-pin" | "link"
 
 export type SidebarExternalLinkConfig = {
   id: string
@@ -12,7 +12,7 @@ export type SidebarExternalLinkConfig = {
 }
 
 const ICONS: Record<SidebarLinkIcon, ComponentType<{ className?: string }>> = {
-  house: House,
+  globe: Globe,
   calendar: Calendar,
   "map-pin": MapPin,
   link: Link,

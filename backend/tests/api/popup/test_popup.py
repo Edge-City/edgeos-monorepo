@@ -141,7 +141,7 @@ def test_sidebar_config_is_admin_only(
             "id": "housing",
             "label": "Housing",
             "url": "https://housing.example.com/?popup=test#listings",
-            "icon": "house",
+            "icon": "globe",
         },
         {"id": "venue", "label": "Venue", "url": "https://example.com"},
     )

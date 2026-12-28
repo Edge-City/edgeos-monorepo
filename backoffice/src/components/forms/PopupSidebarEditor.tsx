@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 
 export const SIDEBAR_LINK_ICON_OPTIONS = [
-  { key: "house", label: "House" },
+  { key: "globe", label: "Globe" },
   { key: "calendar", label: "Calendar" },
   { key: "map-pin", label: "Map pin" },
   { key: "link", label: "Link" },

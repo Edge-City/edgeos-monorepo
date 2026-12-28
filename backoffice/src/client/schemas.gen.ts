@@ -28663,7 +28663,7 @@ export const PopupSidebarLinkSchema = {
             anyOf: [
                 {
                     type: 'string',
-                    enum: ['house', 'calendar', 'map-pin', 'link']
+                    enum: ['globe', 'calendar', 'map-pin', 'link']
                 },
                 {
                     type: 'null'
