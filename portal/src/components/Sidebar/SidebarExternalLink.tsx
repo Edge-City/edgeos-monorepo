@@ -1,10 +1,6 @@
-import { ArrowUpRight, Calendar, House, Link, MapPin } from "lucide-react"
+import { Calendar, House, Link, MapPin } from "lucide-react"
 import type { ComponentType } from "react"
-import {
-  SidebarMenuButton,
-  SidebarMenuItem,
-  useSidebar,
-} from "./SidebarComponents"
+import SidebarLinkRow from "./SidebarLinkRow"
 
 export type SidebarLinkIcon = "house" | "calendar" | "map-pin" | "link"
 
@@ -49,35 +45,14 @@ export const isRenderableSidebarLink = (
 
 const SidebarExternalLink: React.FC<{ link: SidebarExternalLinkConfig }> = ({
   link,
-}) => {
-  const { setOpenMobile } = useSidebar()
-  const label = link.label.trim() || link.url
-  const Icon =
-    link.icon && Object.hasOwn(ICONS, link.icon) ? ICONS[link.icon] : Link
-
-  return (
-    <SidebarMenuItem>
-      <SidebarMenuButton asChild tooltip={label} className="py-5">
-        <a
-          data-edgeos-part="nav-item"
-          href={link.url}
-          target="_blank"
-          rel="noopener noreferrer"
-          onClick={() => setOpenMobile(false)}
-        >
-          <Icon aria-hidden="true" className="mr-2 size-4" />
-          <span className="truncate group-data-[collapsible=icon]:hidden">
-            {label}
-            <span className="sr-only"> (opens in a new tab)</span>
-          </span>
-          <ArrowUpRight
-            aria-hidden="true"
-            className="ml-auto !size-3.5 text-muted-foreground group-data-[collapsible=icon]:hidden"
-          />
-        </a>
-      </SidebarMenuButton>
-    </SidebarMenuItem>
-  )
-}
+}) => (
+  <SidebarLinkRow
+    href={link.url}
+    label={link.label.trim() || link.url}
+    icon={
+      link.icon && Object.hasOwn(ICONS, link.icon) ? ICONS[link.icon] : Link
+    }
+  />
+)
 
 export default SidebarExternalLink

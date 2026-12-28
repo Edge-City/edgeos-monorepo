@@ -1004,6 +1004,7 @@
     "checkin_ok": "Waivers are complete for everyone you can check in now."
   },
   "sidebar": {
+    "opens_in_new_tab": "opens in a new tab",
     "your_participation": "Your Participation",
     "event": "Event",
     "overview": "Overview",

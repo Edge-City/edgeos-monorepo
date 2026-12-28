@@ -1,4 +1,4 @@
-import { ExternalLink } from "lucide-react"
+import { AppWindow } from "lucide-react"
 import { usePathname, useRouter } from "next/navigation"
 import { useCallback } from "react"
 import { useTranslation } from "react-i18next"
@@ -17,7 +17,6 @@ import {
   SidebarGroupContent,
   SidebarGroupLabel,
   SidebarMenu,
-  SidebarMenuButton,
   SidebarMenuItem,
   SidebarMenuSub,
   useSidebar,
@@ -26,6 +25,7 @@ import SidebarExternalLink, {
   isRenderableSidebarLink,
   type SidebarExternalLinkConfig,
 } from "./SidebarExternalLink"
+import SidebarLinkRow from "./SidebarLinkRow"
 import ResourceMenuItem from "./StatusResource/ResourceMenuItem"
 
 const statusColor = (status: string) => {
@@ -188,11 +188,27 @@ const ResourcesMenu = () => {
   }
 
   const hiddenItems = sidebarConfig?.hidden_items ?? []
-  const apps = sidebarApps(city?.sidebar_config)
   const configuredLayout =
     sidebarConfig?.layout && city?.takes_applications !== false
       ? withHome(sidebarConfig.layout)
       : sidebarConfig?.layout
+  const appRows = city
+    ? sidebarApps(city.sidebar_config).map((app) => (
+        <SidebarLinkRow
+          key={app.app_id}
+          href={`/portal/${encodeURIComponent(city.slug)}/apps/${app.app_id}/launch?sidebar=1`}
+          label={app.label}
+          icon={AppWindow}
+        />
+      ))
+    : []
+  // Apps join the last section that lists links; without one they get a group.
+  const appSection = configuredLayout
+    ?.filter(
+      (block) =>
+        block.type === "section" && block.links?.some(isRenderableSidebarLink),
+    )
+    .at(-1)
 
   const renderResourceSection = (group: ResourceGroup) => {
     const groupResources = resources.filter(
@@ -295,6 +311,7 @@ const ResourcesMenu = () => {
             {links.map((link) => (
               <SidebarExternalLink key={link.id} link={link} />
             ))}
+            {section === appSection && appRows}
           </SidebarMenu>
         </SidebarGroupContent>
       </SidebarGroup>
@@ -329,41 +346,14 @@ const ResourcesMenu = () => {
     <SidebarContent>
       <nav aria-label={t("sidebar.navigation")}>
         {navigationBlocks}
-        {city && apps.length > 0 && (
+        {!appSection && appRows.length > 0 && (
           <SidebarGroup>
             <SidebarGroupContent>
-              <SidebarMenu>
-                {apps.map((app) => (
-                  <SidebarMenuItem key={app.app_id}>
-                    <SidebarMenuButton
-                      asChild
-                      className="py-5"
-                      tooltip={app.label}
-                    >
-                      <a
-                        data-edgeos-part="nav-item"
-                        aria-label={app.label}
-                        href={`/portal/${encodeURIComponent(city.slug)}/apps/${app.app_id}/launch?sidebar=1`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        onClick={() => setOpenMobile(false)}
-                      >
-                        <ExternalLink
-                          aria-hidden="true"
-                          className="mr-2 size-4"
-                        />
-                        <span className="group-data-[collapsible=icon]:hidden">
-                          {app.label}
-                        </span>
-                      </a>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                ))}
-              </SidebarMenu>
+              <SidebarMenu>{appRows}</SidebarMenu>
             </SidebarGroupContent>
           </SidebarGroup>
         )}
-        {(hasVisibleNavigation || apps.length > 0) && (
+        {(hasVisibleNavigation || appRows.length > 0) && (
           <Separator className="my-4" />
         )}
       </nav>
