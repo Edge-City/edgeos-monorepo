@@ -613,7 +613,8 @@ describe("ResourcesMenu", () => {
 
     const { container } = render(<ResourcesMenu />)
 
-    const links = screen.getAllByRole("link")
+    const [home, ...links] = screen.getAllByRole("link")
+    expect(home.textContent).toBe("Home")
     expect(links.map((link) => link.textContent)).toEqual([
       "Map (opens in a new tab)",
       "Plain (opens in a new tab)",
@@ -681,7 +682,7 @@ describe("ResourcesMenu", () => {
     expect(navigation.push).not.toHaveBeenCalled()
   })
 
-  it("shows links when Home is replaced by a custom page", () => {
+  it("keeps external links alongside Home in a links-only layout", () => {
     includeCheckoutResources = false
     configuredSidebar = {
       layout: [
@@ -698,7 +699,9 @@ describe("ResourcesMenu", () => {
     render(<ResourcesMenu />)
 
     expect(screen.getByRole("link", { name: /^Venue/ })).toBeTruthy()
-    expect(screen.queryByRole("link", { name: "Home" })).toBeNull()
+    expect(
+      screen.getByRole("link", { name: "Home" }).getAttribute("href"),
+    ).toBe("/portal/summit")
   })
 
   it("places Home outside sections and hides selected community options", () => {
