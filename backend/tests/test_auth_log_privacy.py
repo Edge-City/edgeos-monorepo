@@ -44,7 +44,7 @@ def _send_human_code(monkeypatch, *, success: bool) -> None:
     )
     session = MagicMock()
     session.get.return_value = None
-    human = SimpleNamespace(email=EMAIL, display_name="Private Person")
+    human = SimpleNamespace(email=EMAIL, display_name="Private Person", auth_code=None)
 
     auth_crud._send_human_code(session, tenant_id=uuid.uuid4(), human=human)
 

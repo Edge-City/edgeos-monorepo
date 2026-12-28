@@ -129,6 +129,9 @@ class RateLimiter:
             return 0
 
 
+AUTH_CODE_MISSING = "No authentication code pending or code has expired"
+
+
 class AuthCodeStore:
     """Store authentication codes in Redis with automatic expiration."""
 
@@ -261,33 +264,29 @@ class AuthCodeStore:
         key = self._get_key(prefix, identifier)
         attempts_key = self._get_attempts_key(prefix, identifier)
 
-        try:
-            # Check attempts first
-            attempts = client.get(attempts_key)
-            if attempts is not None and int(attempts) >= self.max_attempts:  # type: ignore[arg-type]
+        # Check and consume the same code even with concurrent submissions or
+        # a resend. Redis retries the transaction if either key changed.
+        def verify(pipe: redis.client.Pipeline) -> tuple[bool, str]:
+            attempts, stored_code = pipe.mget(attempts_key, key)
+            if attempts is not None and int(attempts) >= self.max_attempts:
                 return (
                     False,
                     "Maximum authentication attempts exceeded. Please request a new code.",
                 )
-
-            # Get stored code
-            stored_code = client.get(key)
             if stored_code is None:
-                return False, "No authentication code pending or code has expired"
+                return False, AUTH_CODE_MISSING
 
-            # Constant-time compare so response latency does not leak how many
-            # leading digits matched. decode_responses=True, so both are str.
+            pipe.multi()
             if not hmac.compare_digest(stored_code, code):
-                # Increment attempts
-                client.incr(attempts_key)
+                pipe.incr(attempts_key)
                 return False, "Invalid authentication code"
-
-            # Code is valid, delete it
-            pipe = client.pipeline()
-            pipe.delete(key)
-            pipe.delete(attempts_key)
-            pipe.execute()
+            pipe.delete(key, attempts_key)
             return True, ""
+
+        try:
+            return client.transaction(
+                verify, key, attempts_key, value_from_callable=True
+            )
 
         except redis.RedisError as e:
             logger.warning(f"Redis error verifying auth code: {e}")
